@@ -20,7 +20,7 @@ SUPPORTED_LANGUAGES = {
 # LLM: defaults to local Ollama (free, unlimited). Override with any
 # OpenAI-compatible endpoint via env vars.
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:3b-instruct")  # fast on CPU; set qwen2.5:7b-instruct for higher quality
 LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")  # Ollama ignores the value
 TRANSLATE_PROVIDER = os.getenv("TRANSLATE_PROVIDER", "llm")  # llm | mymemory
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))

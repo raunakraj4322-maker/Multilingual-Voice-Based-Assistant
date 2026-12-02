@@ -43,6 +43,14 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id, id);
 """
 
 
@@ -222,3 +230,29 @@ def set_setting(key: str, value: str):
 def delete_setting(key: str) -> bool:
     with tx() as c:
         return c.execute("DELETE FROM settings WHERE key=?", (key,)).rowcount > 0
+
+
+# ---------- chat history ----------
+def add_message(session_id: str, role: str, content: str):
+    with tx() as c:
+        c.execute(
+            "INSERT INTO messages(session_id, role, content, created_at) VALUES (?,?,?,?)",
+            (session_id, role, content, now_iso()),
+        )
+
+
+def list_messages(session_id: str, limit: int = 300) -> list[dict]:
+    return [
+        dict(r)
+        for r in _connect()
+        .execute(
+            "SELECT role, content, created_at FROM messages WHERE session_id=? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        )
+        .fetchall()
+    ][::-1]
+
+
+def clear_messages(session_id: str):
+    with tx() as c:
+        c.execute("DELETE FROM messages WHERE session_id=?", (session_id,))

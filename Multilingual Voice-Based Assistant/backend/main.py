@@ -1,3 +1,4 @@
+import subprocess
 import time
 import uuid
 from collections import defaultdict, deque
@@ -139,7 +140,17 @@ def chat(body: ChatIn):
             "clarification": None, "pending_action": None, "data": None,
         }
     result["session_id"] = sid
+    try:
+        db.add_message(sid, "user", body.message)
+        db.add_message(sid, "assistant", result["reply"])
+    except Exception:
+        pass
     return result
+
+
+@app.get("/api/history")
+def chat_history(session_id: str, limit: int = 300):
+    return {"messages": db.list_messages(session_id, min(limit, 500))}
 
 
 @app.post("/api/chat/clear")
@@ -147,7 +158,37 @@ def chat_clear(body: dict):
     sid = body.get("session_id")
     if sid:
         assistant.clear_session(sid)
+        db.clear_messages(sid)
     return {"cleared": True}
+
+
+# ---------- open real desktop apps (local machine, whitelisted) ----------
+_SYS_COMMANDS = {
+    "camera": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsCamera_8wekyb3d8bbwe!WindowsCamera"],
+    "chrome": ["cmd", "/c", "start", "", "chrome"],
+    "edge": ["cmd", "/c", "start", "", "microsoft-edge:"],
+    "calculator": ["cmd", "/c", "start", "", "calc"],
+    "notepad": ["cmd", "/c", "start", "", "notepad"],
+    "files": ["explorer.exe"],
+    "settings": ["cmd", "/c", "start", "", "ms-settings:"],
+    "paint": ["cmd", "/c", "start", "", "mspaint"],
+    "terminal": ["cmd", "/c", "start", "", "wt"],
+    "whatsapp": ["cmd", "/c", "start", "", "whatsapp:"],
+    "spotify": ["cmd", "/c", "start", "", "spotify:"],
+}
+
+
+@app.post("/api/open")
+def open_app(body: dict):
+    app_name = str(body.get("app", "")).strip().lower()
+    cmd = _SYS_COMMANDS.get(app_name)
+    if not cmd:
+        raise HTTPException(404, f"Unknown app: {app_name}")
+    try:
+        subprocess.Popen(cmd, shell=False)
+        return {"ok": True, "app": app_name}
+    except Exception as e:
+        raise HTTPException(500, f"Could not open {app_name}: {e}")
 
 
 # ---------- translation (Bridge Mode backend) ----------
@@ -333,7 +374,7 @@ def delete_all_data():
     import os
     db._connect().executescript(
         "DELETE FROM reminders; DELETE FROM tasks; DELETE FROM document_chunks; "
-        "DELETE FROM documents; DELETE FROM settings;"
+        "DELETE FROM documents; DELETE FROM settings; DELETE FROM messages;"
     )
     db._connect().commit()
     from .config import UPLOAD_DIR

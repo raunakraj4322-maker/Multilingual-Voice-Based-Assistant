@@ -56,7 +56,7 @@
     listening: false,
     recController: null,
     voiceChat: { active: false, rec: null, processing: false, heard: "", pending: null,
-                 collecting: false, pendingText: "", stopTimer: null },
+                 collecting: false, pendingText: "", stopTimer: null, convoUntil: 0, errCount: 0 },
     bridge: { active: "a", paused: false, recController: null, listening: false, entries: [] },
     currentDoc: null,
   };
@@ -105,6 +105,10 @@
     if (mode === "thinking") av.classList.add("thinking");
     if (mode === "listening") av.classList.add("listening");
     $("avatar-status").textContent = text || "";
+    const stage = $("avatar-stage");
+    stage.classList.toggle("st-speaking", mode === "speaking");
+    stage.classList.toggle("st-thinking", mode === "thinking");
+    stage.classList.toggle("st-listening", mode === "listening");
     // ring: spin only while active
     $("avatar-ring").style.animationPlayState = mode === "idle" ? "paused" : "running";
   }
@@ -244,6 +248,11 @@
         ob.onclick = () => openExternal(r.data.open_url);
         actions.appendChild(ob);
       }
+      if (r.data && r.data.open_app) {
+        Api.openApp(r.data.open_app)
+          .then(() => toast(`${r.data.app} opening…`))
+          .catch(e => toast(`Couldn't open ${r.data.app}: ${e.message}`));
+      }
       bubble.querySelector(".msg-bubble").after(actions);
     } catch (e) {
       thinking.querySelector(".msg-bubble").textContent =
@@ -254,6 +263,7 @@
 
   /* ================= VOICE CHAT (continuous + wake word + barge-in) ================= */
   const WAKE_RE = /\b(?:hey|hi|hello|hii|ok|okay|yo)\s+(?:bro|sharp|yaar|there|boss)\b|\bsharp\b/i;
+  const STOP_RE = /^\s*(stop|bye|goodbye|that's all|bas itna|shut up|stop listening|band karo|chat band|theek hai bas|ok stop)\b/i;
 
   function vcRecognitionLang() {
     const sel = $("lang-select").value;
@@ -297,10 +307,33 @@
     } finally {
       vc.processing = false;
       if (vc.active) {
-        avatarSetStatus("listening", "Listening… say “Sharp” or “hello bro”");
+        // Conversation mode: 45s of free-talk after each turn (sliding window)
+        vc.convoUntil = Date.now() + 45000;
+        avatarSetStatus("listening", "Listening… just talk (convo mode)");
+        $("voice-strip-text").textContent = "Convo mode — just talk, no wake word needed";
         if (!vc.rec) setTimeout(() => { if (vc.active && !vc.rec) startVoiceChat_rec(); }, 300);
       }
     }
+  }
+
+  function endVoiceConvo() {
+    const vc = state.voiceChat;
+    vc.convoUntil = 0;
+    vc.collecting = false;
+    vc.pendingText = "";
+    clearTimeout(vc.stopTimer);
+    const msg = "Alright — call me whenever you need me.";
+    addChatMsg("assistant", msg);
+    vc.processing = true;
+    avatarSetStatus("speaking", `${currentPersona().name} is speaking…`);
+    Speech.speak(msg, "en", state.speechRate).finally(() => {
+      vc.processing = false;
+      if (vc.active) {
+        avatarSetStatus("listening", "Listening — say “Sharp” or “hello bro”");
+        $("voice-strip-text").textContent = "Say “Sharp” or “hello bro” to start again";
+        setTimeout(() => { if (vc.active && !vc.rec) startVoiceChat_rec(); }, 300);
+      }
+    });
   }
 
   /* After the user stops speaking: wait 2s of silence, then turn the mic
@@ -320,7 +353,8 @@
         $("voice-strip-text").textContent = "";
         handleVoiceTurn(cmd);
       } else {
-        // bare wake word → greet
+        // bare wake word → greet, then conversation mode opens
+        vc.convoUntil = Date.now() + 45000;
         const greet = `Yes? I'm listening — ${currentPersona().name} here. What can I do for you?`;
         addChatMsg("assistant", greet);
         avatarSetStatus("speaking", `${currentPersona().name} is speaking…`);
@@ -362,6 +396,7 @@
           if (interim) { scheduleMicOff(); return; }
           if (!isFinal || !text) return;
           vc.errCount = 0;
+          if (STOP_RE.test(text)) { endVoiceConvo(); return; }
           const { hadWake, rest } = stripWake(text);
           const piece = hadWake ? rest : text;
           if (piece) vc.pendingText = (vc.pendingText + " " + piece).trim();
@@ -372,6 +407,15 @@
         if (!isFinal || !text) return;
         vc.errCount = 0;
         const { hadWake, rest } = stripWake(text);
+        const probe = (hadWake ? rest : text).toLowerCase();
+        if (STOP_RE.test(probe)) { endVoiceConvo(); return; }
+        // Conversation mode: within 45s of the last turn, no wake word needed.
+        if (!hadWake && Date.now() < vc.convoUntil) {
+          vc.collecting = true;
+          vc.pendingText = text;
+          scheduleMicOff();
+          return;
+        }
         // Every command must start with the wake word — anything else is
         // background speech or delayed TTS echo and is never executed.
         if (!hadWake) {
@@ -826,6 +870,17 @@
     };
   }
 
+  /* ================= chat history (persisted) ================= */
+  async function loadHistory() {
+    try {
+      const h = await Api.history(state.sessionId);
+      if (h.messages && h.messages.length) {
+        $("chat-log").innerHTML = "";
+        for (const m of h.messages) addChatMsg(m.role, m.content);
+      }
+    } catch { /* history is best-effort */ }
+  }
+
   /* ================= boot ================= */
   function init() {
     Speech.init();
@@ -833,6 +888,7 @@
     initAvatarPicker();
     applySettingsToUI();
     loadSettings();
+    loadHistory();
     checkHealth();
     setInterval(checkHealth, 60000);
 

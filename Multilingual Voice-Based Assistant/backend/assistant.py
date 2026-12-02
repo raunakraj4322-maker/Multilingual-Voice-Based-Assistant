@@ -229,8 +229,30 @@ _APP_OPEN_RE = re.compile(
     r"(?i)\b(open|launch|start|khol|kholo|kholna|chalu|chalao|chala|go to|goto|visit|show me|dikha|dikhao|bulao)\b")
 
 
+# Real desktop apps launched via the local /api/open endpoint.
+_SYS_APPS = {
+    "camera": "camera", "camera app": "camera",
+    "chrome": "chrome", "google chrome": "chrome",
+    "edge": "edge", "microsoft edge": "edge",
+    "calculator": "calculator", "calc": "calculator",
+    "notepad": "notepad", "notes app": "notepad",
+    "file explorer": "files", "files": "files", "explorer": "files",
+    "settings": "settings", "pc settings": "settings",
+    "paint": "paint", "ms paint": "paint",
+    "terminal": "terminal", "powershell": "terminal", "command prompt": "terminal",
+    "whatsapp desktop": "whatsapp", "whatsapp app": "whatsapp",
+    "spotify app": "spotify", "spotify desktop": "spotify",
+}
+
+
 def _handle_app_open(message: str, lang: str) -> dict | None:
     low = message.lower()
+    # desktop apps first (more specific intent than websites)
+    for name in sorted(_SYS_APPS, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", low):
+            return _reply(f"Opening {name} for you.", intent="app_open", lang=lang,
+                          confidence=0.95,
+                          data={"open_app": _SYS_APPS[name], "app": name})
     for name in sorted(_APPS, key=len, reverse=True):
         if re.search(rf"\b{re.escape(name)}\b", low):
             return _reply(f"Opening {name} for you.", intent="app_open", lang=lang,

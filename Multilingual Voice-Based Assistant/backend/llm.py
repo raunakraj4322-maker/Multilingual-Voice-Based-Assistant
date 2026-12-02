@@ -39,7 +39,7 @@ def _post_chat(messages: list[dict]) -> str:
                 resp = requests.post(
                     url if url.endswith("/chat/completions") else url + "/chat/completions",
                     json={"model": model, "messages": messages, "temperature": 0.4,
-                          "max_tokens": 500, "keep_alive": "30m"},
+                          "max_tokens": 320, "keep_alive": "30m"},
                     headers=headers,
                     timeout=_TIMEOUT,
                 )

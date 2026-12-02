@@ -25,6 +25,9 @@ const Api = {
   chat: (message, sessionId, language) =>
     Api.post("/api/chat", { message, session_id: sessionId, language }),
   clearChat: (sessionId) => Api.post("/api/chat/clear", { session_id: sessionId }),
+  history: (sessionId, limit = 300) =>
+    Api.get(`/api/history?session_id=${encodeURIComponent(sessionId)}&limit=${limit}`),
+  openApp: (app) => Api.post("/api/open", { app }),
   translate: (text, source, target) =>
     Api.post("/api/translate", { text, source, target }),
   health: () => Api.get("/api/health"),

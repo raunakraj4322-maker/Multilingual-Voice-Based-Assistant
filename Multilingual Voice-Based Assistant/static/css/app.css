@@ -425,3 +425,22 @@ html[data-theme="light"] .bg-fx i { opacity:.35; }
   .bridge-composer input { flex:1 1 100%; order:-1; }
   .view-header h1 { font-size:1.3rem; }
 }
+
+/* ---------- Avatar state energy rings (ChatGPT/Gemini-style) ---------- */
+@keyframes hueCycle { to { filter: hue-rotate(360deg); } }
+@keyframes ringGlow {
+  0%, 100% { box-shadow: 0 0 6px 0 hsla(var(--avatar-hue), 90%, 60%, .35); }
+  50%      { box-shadow: 0 0 28px 6px hsla(var(--avatar-hue), 90%, 60%, .55); }
+}
+.avatar-stage.st-speaking .avatar-ring {
+  animation: spinRing 2.2s linear infinite, hueCycle 2.8s linear infinite, ringGlow 1.4s ease-in-out infinite;
+}
+.avatar-stage.st-listening .avatar-ring {
+  animation: spinRing 7s linear infinite, ringGlow 2.2s ease-in-out infinite;
+}
+.avatar-stage.st-thinking .avatar-ring {
+  animation: spinRing 12s linear infinite, hueCycle 7s linear infinite;
+}
+.avatar-stage.st-speaking::before {
+  background: radial-gradient(500px 140px at 50% 0%, hsla(var(--avatar-hue),95%,62%,.30), transparent 70%);
+}
