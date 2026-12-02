@@ -14,6 +14,7 @@ SUPPORTED_LANGUAGES = {
     "ta": {"name": "Tamil", "speech": "ta-IN", "names": ["tamil", "தமிழ்", "ta"]},
     "te": {"name": "Telugu", "speech": "te-IN", "names": ["telugu", "తెలుగు", "te"]},
     "ur": {"name": "Urdu", "speech": "ur-PK", "names": ["urdu", "اردو", "ur"]},
+    "bn": {"name": "Bengali", "speech": "bn-IN", "names": ["bengali", "বাংলা", "bn"]},
 }
 
 # LLM: defaults to local Ollama (free, unlimited). Override with any

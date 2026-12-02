@@ -8,7 +8,7 @@ from . import llm
 from .config import TRANSLATE_PROVIDER
 
 _LANG_MAP = {
-    "en": "en-US", "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN", "ur": "ur-PK",
+    "en": "en-US", "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN", "ur": "ur-PK", "bn": "bn-IN",
     "hinglish": "hi-IN",
 }
 _TIMEOUT = 20
@@ -38,7 +38,7 @@ def _mymemory(text: str, source: str, target: str) -> str | None:
 
 
 def _llm_translate(text: str, source: str, target: str) -> str | None:
-    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu"}
+    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu", "bn": "Bengali"}
     src = lang_names.get(source, source)
     tgt = lang_names.get(target, target)
     for attempt in range(2):

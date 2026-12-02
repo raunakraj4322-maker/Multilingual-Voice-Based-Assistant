@@ -271,7 +271,7 @@ def ask_document(body: DocAskIn):
     if not context:
         raise HTTPException(400, "Document has no extractable text")
     lang = body.language or assistant.detect_language(body.question)
-    lang_name = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu", "hinglish": "Hinglish"}.get(lang, "English")
+    lang_name = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu", "bn": "Bengali", "hinglish": "Hinglish"}.get(lang, "English")
     prompt = (
         f"Answer the user's question using ONLY the document context below. "
         f"Reply in {lang_name}. If the answer is not in the document, say so clearly. "

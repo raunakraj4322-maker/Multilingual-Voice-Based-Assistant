@@ -69,7 +69,21 @@
 
   function renderAvatar() {
     const p = currentPersona();
-    $("avatar").innerHTML = avatarSVG(p);
+    const av3d = window.SharpAvatar3D;
+    let ok3d = false;
+    if (av3d && typeof THREE !== "undefined") {
+      av3d.setPersona(state.persona);
+      const box = $("avatar");
+      if (box.querySelector("svg")) box.innerHTML = "";   // clear SVG fallback once
+      box.style.position = "relative";
+      ok3d = av3d.attach(box);
+    }
+    if (!ok3d) {
+      $("avatar").classList.remove("has-3d");
+      $("avatar").innerHTML = avatarSVG(p);
+    } else {
+      $("avatar").classList.add("has-3d");
+    }
     $("avatar-name").textContent = p.name;
     document.documentElement.style.setProperty("--avatar-hue", p.hue);
     Speech.genderPref = p.gender;
@@ -80,6 +94,11 @@
 
   function avatarSetStatus(mode, text) {
     const av = $("avatar");
+    if (window.SharpAvatar3D && window.SharpAvatar3D.ready) {
+      window.SharpAvatar3D.setState(
+        mode === "speaking" ? "speaking" : mode === "thinking" ? "thinking" :
+        mode === "listening" ? "listening" : "idle");
+    }
     av.classList.remove("talking", "thinking", "listening");
     if (mode === "speaking") av.classList.add("talking");
     if (mode === "thinking") av.classList.add("thinking");
@@ -118,6 +137,8 @@
     if (state.view === "assistant") avatarSetStatus("speaking", `${currentPersona().name} is speaking…`);
   };
   Speech.onSpeakEnd = () => {
+    // Short echo guard so the tail of TTS audio isn't re-transcribed as a command.
+    if (state.voiceChat.active) state.voiceChat.echoGuardUntil = Date.now() + 600;
     if (state.view === "assistant" && !state.voiceChat.active) avatarSetStatus("idle", "Idle — say “Sharp” or tap voice chat");
     if (state.view === "assistant" && state.voiceChat.active && !state.voiceChat.processing) avatarSetStatus("listening", "Listening… say “Sharp” then speak");
   };
@@ -226,7 +247,7 @@
   }
 
   /* ================= VOICE CHAT (continuous + wake word + barge-in) ================= */
-  const WAKE_RE = /\bsharp\b/i;
+  const WAKE_RE = /\b(?:hey|hi|ok|okay|yo)\s+sharp\b|\bsharp\b/i;
 
   function vcRecognitionLang() {
     const sel = $("lang-select").value;
@@ -267,12 +288,6 @@
       if (vc.active) {
         avatarSetStatus("listening", "Listening… say “Sharp”");
         if (!vc.rec) setTimeout(() => { if (vc.active) startVoiceChat_rec(); }, 300);
-        // process any utterance queued during the previous turn (barge-in command)
-        if (vc.pending) {
-          const p = vc.pending; vc.pending = null;
-          const { rest } = stripWake(p);
-          if (rest) { vc.processing = true; handleVoiceTurn(rest); }
-        }
       }
     }
   }
@@ -285,14 +300,20 @@
       lang, continuous: true, interim: true,
       onResult: (text, isFinal, interim) => {
         $("voice-strip-text").textContent = text || "…";
-        // Barge-in: user speaks while TTS is playing → cut the reply
-        if (Speech.speaking && (interim || text)) {
-          Speech.stopSpeak();
-          avatarSetStatus("listening", "Listening… (interrupted)");
+        // While Sharp is thinking or speaking, recognized audio is TTS echo —
+        // never treat it as a new command (this caused an infinite loop).
+        if (vc.processing || Speech.speaking) {
+          // Barge-in: speech during TTS playback cuts the reply short.
+          if (Speech.speaking && (interim || text)) {
+            Speech.stopSpeak();
+            vc.echoGuardUntil = Date.now() + 900;
+            avatarSetStatus("listening", "Listening… (interrupted)");
+          }
+          return;
         }
+        if (Date.now() < (vc.echoGuardUntil || 0)) return; // echo tail
         if (!isFinal || !text) return;
         const { hadWake, rest } = stripWake(text);
-        if (vc.processing) { vc.pending = text; return; }  // queue, don't drop
         if (rest) {
           vc.processing = true;
           avatarSetStatus("thinking", `${currentPersona().name} is thinking…`);

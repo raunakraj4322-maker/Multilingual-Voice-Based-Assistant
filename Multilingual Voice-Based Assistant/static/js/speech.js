@@ -1,7 +1,7 @@
 /* Speech: STT (Web Speech API) + TTS helpers with persona voice support. */
 
 const LANG_BCP47 = {
-  en: "en-US", hi: "hi-IN", ta: "ta-IN", te: "te-IN", ur: "ur-PK", hinglish: "hi-IN",
+  en: "en-US", hi: "hi-IN", ta: "ta-IN", te: "te-IN", ur: "ur-PK", bn: "bn-IN", hinglish: "hi-IN",
 };
 
 const FEMALE_VOICE_HINTS = ["zira","susan","hazel","eva","karen","moira","fiona","victoria","serena","allison","ava","joana","tessa","samantha","veena","heera","lekha","swara","female","woman"];

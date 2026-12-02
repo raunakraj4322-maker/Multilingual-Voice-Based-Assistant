@@ -371,3 +371,42 @@ input[type="range"] { accent-color:var(--primary); }
 @media (prefers-reduced-motion: reduce) {
   * { animation:none !important; transition:none !important; }
 }
+
+/* ---------- 3D wallpaper + avatar canvas ---------- */
+.bg-fx { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
+.bg-fx i {
+  position:absolute; border-radius:50%; filter:blur(90px); opacity:.5;
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.bg-fx i:nth-child(1) {
+  width:55vmax; height:55vmax; left:-15vmax; top:-20vmax;
+  background: radial-gradient(circle at 30% 30%, hsla(var(--avatar-hue,265),85%,55%,.28), transparent 65%);
+}
+.bg-fx i:nth-child(2) {
+  width:45vmax; height:45vmax; right:-12vmax; top:10vh;
+  background: radial-gradient(circle at 60% 40%, rgba(77,216,255,.20), transparent 65%);
+  animation-delay:-8s; animation-duration:32s;
+}
+.bg-fx i:nth-child(3) {
+  width:40vmax; height:40vmax; left:30vw; bottom:-25vmax;
+  background: radial-gradient(circle at 50% 50%, rgba(244,114,182,.14), transparent 65%);
+  animation-delay:-16s; animation-duration:38s;
+}
+@keyframes drift {
+  0%   { transform: translate(0,0) scale(1); }
+  50%  { transform: translate(6vmax,-4vmax) scale(1.12); }
+  100% { transform: translate(-4vmax,5vmax) scale(.94); }
+}
+.bg-fx::after {
+  content:""; position:absolute; inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 30%, black 30%, transparent 75%);
+}
+html[data-theme="light"] .bg-fx i { opacity:.35; }
+
+.avatar.has-3d { overflow:hidden; border-radius:50%; background: radial-gradient(circle at 50% 30%, hsla(var(--avatar-hue),80%,60%,.18), transparent 70%); }
+.avatar.has-3d canvas { border-radius:50%; }
+.avatar.has-3d .mouth, .avatar.has-3d .head { animation:none !important; }

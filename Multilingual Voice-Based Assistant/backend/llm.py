@@ -13,7 +13,7 @@ _TIMEOUT = 120
 
 SYSTEM_PROMPT = (
     "You are a helpful multilingual voice assistant. Users may speak English, Hindi, "
-    "Tamil, Telugu, or Hinglish (Hindi-English mix). Always reply in the same language "
+    "Tamil, Telugu, Urdu, Bengali, or Hinglish (Hindi-English mix). Always reply in the same language "
     "the user used, unless asked otherwise. Be concise and conversational — keep answers "
     "under ~120 words since replies are spoken aloud. If the user "
     "asks you to translate, output ONLY the translated text. If asked to correct "
