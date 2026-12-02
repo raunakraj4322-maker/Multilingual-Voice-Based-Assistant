@@ -177,7 +177,8 @@
   function saveSetting(key, value) { Api.setSetting(key, value).catch(() => {}); }
 
   function speakIfEnabled(text, lang) {
-    if (state.voiceEnabled && text) Speech.speak(text, lang || "en", state.speechRate);
+    if (state.voiceEnabled && text) return Speech.speak(text, lang || "en", state.speechRate);
+    return Promise.resolve();
   }
 
   /* ================= navigation ================= */
@@ -252,6 +253,27 @@
         Api.openApp(r.data.open_app)
           .then(() => toast(`${r.data.app} opening…`))
           .catch(e => toast(`Couldn't open ${r.data.app}: ${e.message}`));
+      }
+      if (r.data && r.data.control) {
+        const ctrl = r.data.control;
+        if (r.data.needs_confirm) {
+          const cf = el(`<div class="entry-actions">
+            <button class="btn btn-primary small confirm-btn">Confirm</button>
+            <button class="btn btn-ghost small cancel-btn">Cancel</button></div>`);
+          cf.querySelector(".confirm-btn").onclick = () => {
+            cf.remove();
+            Api.pcControl(ctrl).then(() => toast("Done.")).catch(e => toast(e.message));
+          };
+          cf.querySelector(".cancel-btn").onclick = () => { cf.remove(); toast("Cancelled."); };
+          bubble.querySelector(".msg-bubble").after(cf);
+        } else {
+          Api.pcControl(ctrl).then(() => toast("Done.")).catch(e => toast(e.message));
+        }
+      }
+      if (r.data && r.data.close_app) {
+        Api.closeApp(r.data.close_app)
+          .then(() => toast(`${r.data.close_app} closed.`))
+          .catch(e => toast(e.message));
       }
       bubble.querySelector(".msg-bubble").after(actions);
     } catch (e) {

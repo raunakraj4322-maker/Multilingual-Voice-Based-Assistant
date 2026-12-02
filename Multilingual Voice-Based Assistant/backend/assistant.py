@@ -242,6 +242,11 @@ _SYS_APPS = {
     "terminal": "terminal", "powershell": "terminal", "command prompt": "terminal",
     "whatsapp desktop": "whatsapp", "whatsapp app": "whatsapp",
     "spotify app": "spotify", "spotify desktop": "spotify",
+    "downloads": "downloads", "downloads folder": "downloads",
+    "documents": "documents", "documents folder": "documents",
+    "desktop": "desktop folder", "pictures folder": "pictures",
+    "pictures": "pictures", "music folder": "music folder",
+    "videos folder": "videos", "videos": "videos",
 }
 
 
@@ -593,6 +598,55 @@ def _handle_translate(session: dict, message: str, lang: str) -> dict | None:
         return _reply("Sorry, translation failed. Please try again.", intent="translate", lang=lang, confidence=0.2)
 
 
+# ---- PC control commands (volume, media, power, screenshot, close app) ----
+_PC_ACTIONS = [
+    (r"\bvolume up\b|\bawaaz (?:ko )?(?:badha|tez|upar)\b", "volume_up", "Turning the volume up."),
+    (r"\bvolume down\b|\bawaaz (?:ko )?(?:kam|niche|hata|down)\b", "volume_down", "Turning the volume down."),
+    (r"\bmute\b|\bsilent\b|\bawaaz band\b", "mute", "Muting the volume."),
+    (r"\bnext (?:song|track|video|episode)\b", "next_track", "Skipping to the next track."),
+    (r"\b(?:previous|back|last) (?:song|track|video|episode)\b", "previous_track", "Going back to the previous track."),
+    (r"\b(?:play|pause|resume)\b.{0,20}\b(?:music|song|video|media)\b|\b(?:play|pause) (?:music|media)\b", "play_pause", "Toggling play/pause."),
+    (r"\bscreenshot\b|\bscreen shot\b", "screenshot", "Taking a screenshot — saved to Pictures\\Screenshots."),
+    (r"\bbrightness up\b|\bscreen (?:ko )?(?:bright|tez)\b|\bbrightness (?:badha|tez)\b", "brightness_up", "Increasing screen brightness."),
+    (r"\bbrightness down\b|\bscreen (?:ko )?(?:dim|kam)\b|\bbrightness (?:kam|hata)\b", "brightness_down", "Decreasing screen brightness."),
+    (r"\block (?:the )?(?:pc|computer|screen|laptop)\b|\bscreen lock\b|\block kar\b", "lock", "Locking your PC."),
+    (r"\bshutdown\b|\bshut ?down\b|\bsystem off\b|\bpc band\b|\bcomputer band\b", "shutdown", "Shutting down your PC in 60 seconds — you can cancel with 'shutdown /a'."),
+    (r"\brestart\b|\breboot\b", "restart", "Restarting your PC in 60 seconds."),
+    (r"\bsleep mode\b|\bput (?:the )?(?:pc|computer) to sleep\b|\bsleep kar\b", "sleep", "Putting your PC to sleep."),
+]
+_PC_NEEDS_CONFIRM = {"shutdown", "restart", "sleep"}
+_PC_RE = re.compile(
+    r"(?i)\b(volume|awaaz|brightness|screen ?lock|\block\b|screenshot|shutdown|shut ?down|restart|reboot|sleep|play|pause|mute|silent|next|previous|close)\b")
+_CLOSE_NAME_MAP = {
+    "chrome": "chrome", "google chrome": "chrome", "edge": "edge",
+    "microsoft edge": "edge", "notepad": "notepad", "calculator": "calculator",
+    "calc": "calculator", "spotify": "spotify", "whatsapp": "whatsapp",
+    "paint": "paint", "terminal": "terminal", "cmd": "cmd",
+}
+
+
+def _handle_pc(session: dict, message: str, lang: str) -> dict | None:
+    low = message.lower()
+    # close <app>
+    m = re.search(r"(?i)\bclose\s+(?:the\s+|my\s+)?([a-zA-Z ]+?)\s*$", message)
+    if m:
+        name = m.group(1).strip()
+        for k in sorted(_CLOSE_NAME_MAP, key=len, reverse=True):
+            if name == k or name.startswith(k):
+                return _reply(f"Closing {k}.", intent="system_control", lang=lang,
+                              confidence=0.9, data={"close_app": _CLOSE_NAME_MAP[k]})
+        return None
+    for pat, action, text in _PC_ACTIONS:
+        if re.search(pat, low):
+            if action in _PC_NEEDS_CONFIRM:
+                session["pending_control"] = action
+                return _reply(f"{text} Confirm to proceed?", intent="system_control", lang=lang,
+                              confidence=0.9, data={"control": action, "needs_confirm": True})
+            return _reply(text, intent="system_control", lang=lang,
+                          confidence=0.9, data={"control": action})
+    return None
+
+
 def _looks_like_grammar_correction(message: str) -> bool:
     """Detect 'correct my English' requests or obvious learner sentences."""
     low = message.lower()
@@ -621,14 +675,30 @@ def process_message(session_id: str, message: str, preferred_lang: str | None = 
         session["history"].append({"role": "assistant", "content": pending_result["reply"]})
         return pending_result
 
+    # 1b) pending destructive-action confirmation (shutdown/restart/sleep)
+    pend_ctrl = session.pop("pending_control", None)
+    if pend_ctrl:
+        low = message.lower().strip()
+        if re.search(r"(?i)^(confirm|yes|haan|ha|sure|ok(ay)?|go ahead|theek hai)\b", low):
+            verb = {"shutdown": "Shutting down", "restart": "Restarting", "sleep": "Sleeping"}[pend_ctrl]
+            return _reply(f"{verb} your PC now.", intent="system_control", lang=lang,
+                          confidence=0.95, data={"control": pend_ctrl})
+        if re.search(r"(?i)^(cancel|no|nahi|mat|stop)\b", low):
+            return _reply("Okay, cancelled — nothing was changed.", intent="system_control", lang=lang)
+        session["pending_control"] = pend_ctrl  # unrelated message — keep waiting? restore and continue
+
     # 2) intent routing
     result: dict | None = None
+    pc_result = _handle_pc(session, message, lang) if _PC_RE.search(message) else None
 
     if _GREETING_RE.match(message.strip()) and len(message.split()) <= 4:
         result = _reply(f"Hello! How can I help you today?", intent="greeting", lang=lang)
 
     elif _APP_OPEN_RE.search(message) and _handle_app_open(message, lang):
         result = _handle_app_open(message, lang)
+
+    elif pc_result is not None:
+        result = pc_result
 
     elif _TRANSLATE_REQ_RE.search(message):
         result = _handle_translate(session, message, lang)

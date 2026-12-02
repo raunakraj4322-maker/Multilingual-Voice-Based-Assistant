@@ -175,7 +175,80 @@ _SYS_COMMANDS = {
     "terminal": ["cmd", "/c", "start", "", "wt"],
     "whatsapp": ["cmd", "/c", "start", "", "whatsapp:"],
     "spotify": ["cmd", "/c", "start", "", "spotify:"],
+    "downloads": ["explorer.exe", "shell:Downloads"],
+    "documents": ["explorer.exe", "shell:Personal"],
+    "desktop folder": ["explorer.exe", "shell:Desktop"],
+    "pictures": ["explorer.exe", "shell:My Pictures"],
+    "music folder": ["explorer.exe", "shell:My Music"],
+    "videos": ["explorer.exe", "shell:My Video"],
 }
+
+# ---------- PC control actions (volume, media, power, screenshot…) ----------
+_SS_PS = (
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+    "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+    "$bmp=New-Object Drawing.Bitmap $b.Width,$b.Height;"
+    "$g=[Drawing.Graphics]::FromImage($bmp);"
+    "$g.CopyFromScreen($b.Left,$b.Top,0,0,$bmp.Size);"
+    "$d=\"$env:USERPROFILE\\Pictures\\Screenshots\";"
+    "New-Item -ItemType Directory -Force $d|Out-Null;"
+    "$p=\"$d\\screen_$(Get-Date -f yyyyMMdd_HHmmss).png\";"
+    "$bmp.Save($p);explorer $p"
+)
+_BRIGHT_PS = (
+    "$m=Get-WmiObject -Namespace root/wmi -Class WmiMonitorBrightnessMethods;"
+    "$c=(Get-WmiObject -Namespace root/wmi -Class WmiMonitorBrightness).CurrentBrightness;"
+    "$m.WmiSetBrightness(1,[Math]::Min(100,[Math]::Max(0,$c{delta})))"
+)
+
+_PC_COMMANDS = {
+    "volume_up": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]175)"],
+    "volume_down": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]174)"],
+    "mute": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]173)"],
+    "play_pause": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]179)"],
+    "next_track": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]176)"],
+    "previous_track": ["powershell", "-NoProfile", "-c", "(New-Object -ComObject WScript.Shell).SendKeys([char]177)"],
+    "lock": ["rundll32.exe", "user32.dll,LockWorkStation"],
+    "screenshot": ["powershell", "-NoProfile", "-c", _SS_PS],
+    "brightness_up": ["powershell", "-NoProfile", "-c", _BRIGHT_PS.format(delta="+10")],
+    "brightness_down": ["powershell", "-NoProfile", "-c", _BRIGHT_PS.format(delta="-10")],
+    "shutdown": ["shutdown", "/s", "/t", "60"],
+    "restart": ["shutdown", "/r", "/t", "60"],
+    "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
+}
+
+
+@app.post("/api/pc")
+def pc_control(body: dict):
+    action = str(body.get("action", "")).strip().lower()
+    cmd = _PC_COMMANDS.get(action)
+    if not cmd:
+        raise HTTPException(404, f"Unknown action: {action}")
+    try:
+        subprocess.Popen(cmd, shell=False)
+        return {"ok": True, "action": action}
+    except Exception as e:
+        raise HTTPException(500, f"Could not perform {action}: {e}")
+
+
+_CLOSE_MAP = {
+    "chrome": "chrome.exe", "google chrome": "chrome.exe",
+    "edge": "msedge.exe", "microsoft edge": "msedge.exe",
+    "notepad": "notepad.exe", "calculator": "calculatorapp.exe",
+    "calc": "calculatorapp.exe", "spotify": "spotify.exe",
+    "whatsapp": "whatsapp.exe", "paint": "mspaint.exe",
+    "terminal": "wt.exe", "cmd": "cmd.exe",
+}
+
+
+@app.post("/api/close")
+def close_app(body: dict):
+    name = str(body.get("app", "")).strip().lower()
+    proc = _CLOSE_MAP.get(name)
+    if not proc:
+        raise HTTPException(404, f"Unknown app: {name}")
+    subprocess.Popen(["taskkill", "/IM", proc])
+    return {"ok": True, "app": name}
 
 
 @app.post("/api/open")

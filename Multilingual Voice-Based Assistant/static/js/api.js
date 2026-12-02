@@ -28,6 +28,8 @@ const Api = {
   history: (sessionId, limit = 300) =>
     Api.get(`/api/history?session_id=${encodeURIComponent(sessionId)}&limit=${limit}`),
   openApp: (app) => Api.post("/api/open", { app }),
+  pcControl: (action) => Api.post("/api/pc", { action }),
+  closeApp: (app) => Api.post("/api/close", { app }),
   translate: (text, source, target) =>
     Api.post("/api/translate", { text, source, target }),
   health: () => Api.get("/api/health"),
