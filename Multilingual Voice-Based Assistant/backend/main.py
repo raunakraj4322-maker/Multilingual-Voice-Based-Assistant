@@ -164,7 +164,7 @@ def chat_clear(body: dict):
 
 # ---------- open real desktop apps (local machine, whitelisted) ----------
 _SYS_COMMANDS = {
-    "camera": ["explorer.exe", r"shell:AppsFolder\Microsoft.WindowsCamera_8wekyb3d8bbwe!WindowsCamera"],
+    "camera": ["cmd", "/c", "start", "", r"shell:AppsFolder\Microsoft.WindowsCamera_8wekyb3d8bbwe!App"],
     "chrome": ["cmd", "/c", "start", "", "chrome"],
     "edge": ["cmd", "/c", "start", "", "microsoft-edge:"],
     "calculator": ["cmd", "/c", "start", "", "calc"],
