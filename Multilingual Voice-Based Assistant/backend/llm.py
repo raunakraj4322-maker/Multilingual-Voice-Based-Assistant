@@ -1,0 +1,86 @@
+"""LLM provider abstraction.
+
+Default: Pollinations.ai (free, no key). Can be pointed at any
+OpenAI-compatible chat completions endpoint via env vars:
+  LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
+"""
+import json
+import re
+import requests
+from .config import LLM_BASE_URL, LLM_MODEL, LLM_API_KEY
+
+_TIMEOUT = 45
+
+SYSTEM_PROMPT = (
+    "You are a helpful multilingual voice assistant. Users may speak English, Hindi, "
+    "Tamil, Telugu, or Hinglish (Hindi-English mix). Always reply in the same language "
+    "the user used, unless asked otherwise. Be concise and conversational. If the user "
+    "asks you to translate, output ONLY the translated text. If asked to correct "
+    "grammar, show the corrected sentence then a one-line explanation."
+)
+
+
+def _post_chat(messages: list[dict]) -> str:
+    url = LLM_BASE_URL.rstrip("/")
+    if "openai" in url.lower() or LLM_API_KEY:
+        # OpenAI-compatible endpoint
+        headers = {"Content-Type": "application/json"}
+        if LLM_API_KEY:
+            headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+        resp = requests.post(
+            url if url.endswith("/chat/completions") else url + "/chat/completions",
+            json={"model": LLM_MODEL, "messages": messages, "temperature": 0.4},
+            headers=headers,
+            timeout=_TIMEOUT,
+        )
+        resp.raise_for_status()
+        return resp.json()["choices"][0]["message"]["content"]
+
+    # Pollinations native format
+    payload = {"messages": messages, "model": LLM_MODEL, "private": True}
+    resp = requests.post(url + "/", json=payload, timeout=_TIMEOUT)
+    resp.raise_for_status()
+    return resp.text.strip()
+
+
+def chat(messages: list[dict]) -> str:
+    """messages: list of {role, content}. System prompt is prepended."""
+    full = [{"role": "system", "content": SYSTEM_PROMPT}] + messages
+    return _post_chat(full)
+
+
+def ask(prompt: str, system: str | None = None, messages: list[dict] | None = None) -> str:
+    msgs = [{"role": "system", "content": system or SYSTEM_PROMPT}]
+    if messages:
+        msgs += messages
+    msgs.append({"role": "user", "content": prompt})
+    return chat(msgs)
+
+
+def complete_json(prompt: str, schema_hint: str = "") -> dict | None:
+    """Ask the model for JSON only; returns parsed dict or None on failure."""
+    sys = (
+        "You are a strict JSON generator. Output ONLY valid JSON, no markdown, no "
+        "explanation. " + schema_hint
+    )
+    try:
+        out = ask(prompt, system=sys)
+        out = re.sub(r"^```(?:json)?|```$", "", out.strip(), flags=re.MULTILINE).strip()
+        m = re.search(r"\{.*\}", out, flags=re.DOTALL)
+        if m:
+            return json.loads(m.group(0))
+    except Exception:
+        return None
+    return None
+
+
+def healthcheck() -> bool:
+    try:
+        r = requests.post(
+            LLM_BASE_URL.rstrip("/") + "/",
+            json={"messages": [{"role": "user", "content": "ping"}], "model": LLM_MODEL},
+            timeout=15,
+        )
+        return r.status_code == 200 and bool(r.text.strip())
+    except Exception:
+        return False

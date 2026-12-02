@@ -1,0 +1,358 @@
+import time
+import uuid
+from collections import defaultdict, deque
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import assistant, db, documents, llm, translate, weather
+from .config import (ALLOWED_UPLOAD_EXT, MAX_UPLOAD_BYTES, RATE_LIMIT_PER_MIN,
+                     SUPPORTED_LANGUAGES)
+
+app = FastAPI(title="Multilingual Voice Assistant API")
+
+# Allow the Vite dev server in development; same-origin in production.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ---------- rate limiting (simple in-memory sliding window) ----------
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if request.url.path.startswith("/api/"):
+        key = request.client.host if request.client else "unknown"
+        now = time.time()
+        window = _hits[key]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= RATE_LIMIT_PER_MIN:
+            return JSONResponsePlain({"detail": "Rate limit exceeded. Please slow down."})
+        window.append(now)
+    return await call_next(request)
+
+
+def JSONResponsePlain(content):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(content, status_code=429)
+
+
+@app.on_event("startup")
+def startup():
+    db.init_db()
+
+
+# ---------- schemas ----------
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    session_id: str | None = None
+    language: str | None = None  # manual override: en|hi|ta|te|hinglish
+    mode: str = "assistant"  # assistant | learning
+
+
+class TranslateIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    source: str = "auto"
+    target: str
+
+
+class WeatherIn(BaseModel):
+    location: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+
+
+class ReminderIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    due_at: str
+    recur: str | None = None
+
+
+class ReminderPatch(BaseModel):
+    title: str | None = None
+    due_at: str | None = None
+    recur: str | None = None
+    done: bool | None = None
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    priority: str = "medium"
+    due_date: str | None = None
+
+
+class TaskPatch(BaseModel):
+    title: str | None = None
+    priority: str | None = None
+    due_date: str | None = None
+    done: bool | None = None
+
+
+class DocAskIn(BaseModel):
+    document_id: int
+    question: str = Field(min_length=1, max_length=2000)
+    language: str | None = None
+
+
+class SettingIn(BaseModel):
+    key: str
+    value: str
+
+
+# ---------- meta ----------
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "languages": list(SUPPORTED_LANGUAGES.keys()) + ["hinglish"],
+        "llm_available": llm.healthcheck(),
+    }
+
+
+@app.get("/api/languages")
+def languages():
+    out = {k: {"name": v["name"], "speech": v["speech"]} for k, v in SUPPORTED_LANGUAGES.items()}
+    out["hinglish"] = {"name": "Hinglish", "speech": "hi-IN"}
+    return out
+
+
+# ---------- chat / assistant ----------
+@app.post("/api/chat")
+def chat(body: ChatIn):
+    sid = body.session_id or uuid.uuid4().hex[:16]
+    try:
+        result = assistant.process_message(sid, body.message, body.language)
+    except Exception as e:
+        result = {
+            "reply": "Sorry, something went wrong while processing that. Please try again.",
+            "intent": "error", "detected_language": body.language or "en",
+            "confidence": 0.0, "needs_clarification": False,
+            "clarification": None, "pending_action": None, "data": None,
+        }
+    result["session_id"] = sid
+    return result
+
+
+@app.post("/api/chat/clear")
+def chat_clear(body: dict):
+    sid = body.get("session_id")
+    if sid:
+        assistant.clear_session(sid)
+    return {"cleared": True}
+
+
+# ---------- translation (Bridge Mode backend) ----------
+@app.post("/api/translate")
+def do_translate(body: TranslateIn):
+    source = body.source if body.source != "auto" else assistant.detect_language(body.text)
+    try:
+        return translate.translate(body.text, source, body.target)
+    except Exception:
+        raise HTTPException(502, "Translation service unavailable")
+
+
+# ---------- weather ----------
+@app.post("/api/weather")
+def do_weather(body: WeatherIn):
+    try:
+        w = weather.get_weather(location=body.location, lat=body.lat, lon=body.lon)
+        return w
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        raise HTTPException(502, "Weather service unavailable")
+
+
+@app.get("/api/weather/{location}")
+def do_weather_get(location: str):
+    return do_weather(WeatherIn(location=location))
+
+
+# ---------- reminders ----------
+@app.get("/api/reminders")
+def get_reminders(all: bool = False):
+    return {"reminders": db.list_reminders(include_done=all)}
+
+
+@app.post("/api/reminders")
+def create_reminder(body: ReminderIn):
+    from datetime import datetime
+    try:
+        datetime.fromisoformat(body.due_at)
+    except ValueError:
+        raise HTTPException(400, "Invalid due_at datetime (ISO format required)")
+    if body.recur and body.recur not in ("daily", "weekly"):
+        raise HTTPException(400, "recur must be 'daily' or 'weekly'")
+    return db.add_reminder(body.title, body.due_at, body.recur)
+
+
+@app.patch("/api/reminders/{rid}")
+def patch_reminder(rid: int, body: ReminderPatch):
+    r = db.update_reminder(rid, **body.model_dump(exclude_none=True))
+    if not r:
+        raise HTTPException(404, "Reminder not found")
+    return r
+
+
+@app.delete("/api/reminders/{rid}")
+def delete_reminder(rid: int):
+    if not db.delete_reminder(rid):
+        raise HTTPException(404, "Reminder not found")
+    return {"deleted": rid}
+
+
+# ---------- tasks / planner ----------
+@app.get("/api/tasks")
+def get_tasks(all: bool = False):
+    return {"tasks": db.list_tasks(include_done=all)}
+
+
+@app.post("/api/tasks")
+def create_task(body: TaskIn):
+    return db.add_task(body.title, body.priority, body.due_date)
+
+
+@app.patch("/api/tasks/{tid}")
+def patch_task(tid: int, body: TaskPatch):
+    t = db.update_task(tid, **body.model_dump(exclude_none=True))
+    if not t:
+        raise HTTPException(404, "Task not found")
+    return t
+
+
+@app.delete("/api/tasks/{tid}")
+def delete_task(tid: int):
+    if not db.delete_task(tid):
+        raise HTTPException(404, "Task not found")
+    return {"deleted": tid}
+
+
+# ---------- documents ----------
+@app.get("/api/documents")
+def get_documents():
+    docs = db.list_documents()
+    for d in docs:
+        d["chunks"] = len(db.search_chunks(d["id"]))
+    return {"documents": docs}
+
+
+@app.post("/api/documents")
+async def upload_document(file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File too large")
+    if not file.filename:
+        raise HTTPException(400, "No filename")
+    try:
+        doc = documents.ingest_upload(file.filename, data)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        raise HTTPException(500, "Failed to process document")
+    doc.pop("path", None)
+    return doc
+
+
+@app.post("/api/documents/ask")
+def ask_document(body: DocAskIn):
+    doc = db.get_document(body.document_id)
+    if not doc:
+        raise HTTPException(404, "Document not found")
+    context, _chunks = documents.get_context(body.document_id, body.question)
+    if not context:
+        raise HTTPException(400, "Document has no extractable text")
+    lang = body.language or assistant.detect_language(body.question)
+    lang_name = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "hinglish": "Hinglish"}.get(lang, "English")
+    prompt = (
+        f"Answer the user's question using ONLY the document context below. "
+        f"Reply in {lang_name}. If the answer is not in the document, say so clearly. "
+        f"Cite the page number like [Page N] when possible. Do not invent quotes.\n\n"
+        f"DOCUMENT CONTEXT:\n{context}\n\nQUESTION: {body.question}"
+    )
+    try:
+        answer = llm.ask(prompt, system="You are a document assistant. Answer concisely and cite pages.")
+        return {"answer": answer.strip(), "document_id": body.document_id, "language": lang}
+    except Exception:
+        raise HTTPException(502, "AI service unavailable")
+
+
+@app.delete("/api/documents/{did}")
+def remove_document(did: int):
+    if not db.delete_document(did):
+        raise HTTPException(404, "Document not found")
+    return {"deleted": did}
+
+
+# ---------- language learning ----------
+@app.post("/api/learn/correct")
+def learn_correct(body: dict):
+    sentence = body.get("sentence", "").strip()
+    if not sentence or len(sentence) > 1000:
+        raise HTTPException(400, "Invalid sentence")
+    target = body.get("target", "en")
+    try:
+        out = llm.ask(
+            f"Correct the English grammar of this sentence and explain briefly in {'Hinglish' if target=='hinglish' else target}:\n\n{sentence}",
+            system="You are an English tutor. First give the corrected sentence, then a one-line explanation.",
+        )
+        return {"feedback": out.strip()}
+    except Exception:
+        raise HTTPException(502, "AI service unavailable")
+
+
+# ---------- settings / data controls ----------
+@app.get("/api/settings")
+def get_settings():
+    return {
+        "voice_enabled": db.get_setting("voice_enabled", "1"),
+        "speech_rate": db.get_setting("speech_rate", "1.0"),
+        "theme": db.get_setting("theme", "dark"),
+        "text_size": db.get_setting("text_size", "medium"),
+        "high_contrast": db.get_setting("high_contrast", "0"),
+    }
+
+
+@app.post("/api/settings")
+def set_settings(body: SettingIn):
+    db.set_setting(body.key, body.value)
+    return {"key": body.key, "value": body.value}
+
+
+@app.delete("/api/data/all")
+def delete_all_data():
+    """Delete all user data (reminders, tasks, documents, settings)."""
+    import os
+    db._connect().executescript(
+        "DELETE FROM reminders; DELETE FROM tasks; DELETE FROM document_chunks; "
+        "DELETE FROM documents; DELETE FROM settings;"
+    )
+    db._connect().commit()
+    from .config import UPLOAD_DIR
+    for f in UPLOAD_DIR.glob("*"):
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    return {"deleted": True}
+
+
+# ---------- static frontend ----------
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
