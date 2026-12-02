@@ -17,7 +17,7 @@ def detect_language(text: str) -> str:
     """Script-based detection + Hinglish heuristic."""
     if not text:
         return "en"
-    counts = {"hi": 0, "ta": 0, "te": 0}
+    counts = {"hi": 0, "ta": 0, "te": 0, "ur": 0}
     latin = 0
     for ch in text:
         cp = ord(ch)
@@ -27,6 +27,8 @@ def detect_language(text: str) -> str:
             counts["ta"] += 1
         elif 0x0C00 <= cp <= 0x0C7F:
             counts["te"] += 1
+        elif 0x0600 <= cp <= 0x06FF or 0x0750 <= cp <= 0x077F or 0xFB50 <= cp <= 0xFDFF or 0xFE70 <= cp <= 0xFEFF:
+            counts["ur"] += 1
         elif ch.isascii() and ch.isalpha():
             latin += 1
     best = max(counts, key=counts.get)
@@ -199,7 +201,7 @@ def _reply(text: str, intent="general", lang="en", confidence=1.0, **kw):
 
 _WEATHER_RE = re.compile(r"\b(weather|mausam|havaman|వాతావరణం|வானிலை|rain|barish|तूफ़ान|inciperukal)\b", re.I)
 _REMIND_CREATE_RE = re.compile(r"\b(remind|reminder|yaad|याद|గుర్తు|நினைவூட்டு|நினைவு)\b", re.I)
-_TASK_RE = re.compile(r"\b(task|to-?do|काम|పని|பணி|assigned|assignment)\b", re.I)
+_TASK_RE = re.compile(r"\b(tasks?|to-?dos?|काम|పని|பணி|assigned|assignment)\b", re.I)
 _TRANSLATE_REQ_RE = re.compile(r"\b(translate|translation|meaning in|का matlab|అర్థం|அர்த்தம்)\b", re.I)
 _GREETING_RE = re.compile(r"^\s*(hi|hello|hey|namaste|namaskar|hola|வணக்கம்|నమస్కారం|नमस्ते|हैलो)\b[!. ]*$", re.I)
 
@@ -498,7 +500,7 @@ def _handle_weather(session: dict, message: str, lang: str, forced_location: str
     loc = re.sub(r"(?i)^\s*(aaj|aj|today|tomorrow|abhi|now|please|batao|tell me|check|ka|ki|ke|kaunsa|konsa|enaku|kku|ki)\s+", "", loc).strip(" .,")
     try:
         w = weather.get_weather(location=loc)
-        desc = weather.describe_weather(w, lang if lang in ("en", "hi", "ta", "te") else "hinglish")
+        desc = weather.describe_weather(w, lang if lang in ("en", "hi", "ta", "te", "ur") else "hinglish")
         rain = w.get("tomorrow_rain_probability")
         extra = f" Tomorrow there's a {rain}% chance of rain." if rain is not None else ""
         return _reply(desc + extra, intent="weather", lang=lang, confidence=0.9, data={"weather": w})
@@ -514,13 +516,13 @@ def _handle_weather(session: dict, message: str, lang: str, forced_location: str
 
 def _handle_translate(session: dict, message: str, lang: str) -> dict | None:
     """'translate X to Hindi' / 'X in Tamil' / 'X का matlab in English'."""
-    m = re.search(r"(?i)translate\s+(.+?)\s+(?:to|into|in)\s+(english|hindi|tamil|telugu|hinglish)\b", message)
+    m = re.search(r"(?i)translate\s+(.+?)\s+(?:to|into|in)\s+(english|hindi|tamil|telugu|urdu|hinglish)\b", message)
     if not m:
-        m = re.search(r"(?i)(.+?)\s+(?:in|into)\s+(english|hindi|tamil|telugu)\b", message)
+        m = re.search(r"(?i)(.+?)\s+(?:in|into)\s+(english|hindi|tamil|telugu|urdu)\b", message)
     if not m:
         return None
     text, target_name = m.group(1).strip(), m.group(2).lower()
-    target = {"english": "en", "hindi": "hi", "tamil": "ta", "telugu": "te", "hinglish": "hinglish"}[target_name]
+    target = {"english": "en", "hindi": "hi", "tamil": "ta", "telugu": "te", "urdu": "ur", "hinglish": "hinglish"}[target_name]
     if target == "hinglish":
         target = "hi"
     # detect source language of the quoted text
@@ -596,7 +598,7 @@ def process_message(session_id: str, message: str, preferred_lang: str | None = 
         session["last_topic"] = "language_learning"
         try:
             out = llm.ask(
-                f"The user is practicing English. Correct this sentence and give a very brief explanation in {lang if lang in ('en','hi','ta','te') else 'Hinglish'}:\n\n\"{message}\"",
+                f"The user is practicing English. Correct this sentence and give a very brief explanation in {lang if lang in ('en','hi','ta','te','ur') else 'Hinglish'}:\n\n\"{message}\"",
                 system="You are an English tutor. Be brief and encouraging.",
             )
             result = _reply(out.strip(), intent="grammar", lang=lang, confidence=0.9)

@@ -8,7 +8,7 @@ from . import llm
 from .config import TRANSLATE_PROVIDER
 
 _LANG_MAP = {
-    "en": "en-US", "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN",
+    "en": "en-US", "hi": "hi-IN", "ta": "ta-IN", "te": "te-IN", "ur": "ur-PK",
     "hinglish": "hi-IN",
 }
 _TIMEOUT = 20
@@ -22,28 +22,40 @@ def _mymemory(text: str, source: str, target: str) -> str | None:
             timeout=_TIMEOUT,
         )
         data = resp.json()
-        if data.get("responseStatus") == 200 and data.get("responseData", {}).get("translatedText"):
-            return data["responseData"]["translatedText"]
+        translated = data.get("responseData", {}).get("translatedText")
+        if data.get("responseStatus") == 200 and translated:
+            # MyMemory embeds quota/error notices inside translatedText
+            bad = ("QUERY LENGTH LIMIT", "MYMEMORY WARNING", "INVALID", "QUERY LENGTH")
+            if any(b in translated.upper() for b in bad):
+                return None
+            # reject garbage like "????-tools"
+            if translated.count("?") > max(2, len(translated) * 0.3):
+                return None
+            return translated
     except Exception:
         pass
     return None
 
 
 def _llm_translate(text: str, source: str, target: str) -> str | None:
-    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu"}
+    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu"}
     src = lang_names.get(source, source)
     tgt = lang_names.get(target, target)
-    try:
-        out = llm.ask(
-            f"Translate the following text from {src} to {tgt}. "
-            f"Preserve meaning exactly; do not summarize or add information. "
-            f"Output ONLY the translation, no quotes or explanation.\n\n{text}",
-            system="You are a professional translator. Output only the translated text.",
-        )
-        out = out.strip().strip('"')
-        return out or None
-    except Exception:
-        return None
+    for attempt in range(2):
+        try:
+            out = llm.ask(
+                f"Translate the following text from {src} to {tgt}. "
+                f"Preserve meaning exactly; do not summarize or add information. "
+                f"Output ONLY the translation in {tgt} script, no quotes or explanation.\n\n{text}",
+                system="You are a professional translator. Output only the translated text.",
+            )
+            out = out.strip().strip('"')
+            if out:
+                return out
+        except Exception:
+            if attempt == 1:
+                return None
+    return None
 
 
 def translate(text: str, source: str, target: str) -> dict:
@@ -53,20 +65,15 @@ def translate(text: str, source: str, target: str) -> dict:
     if source == target:
         return {"translated_text": text, "engine": "identity", "confidence": 1.0}
 
-    if TRANSLATE_PROVIDER == "mymemory":
-        result = _mymemory(text, source, target)
+    # Indic-script pairs (ta/te) are noticeably better with the dedicated MT
+    # engine; hi/en pairs are better with the LLM. Try the stronger engine first.
+    indic_pair = "ta" in (source, target) or "te" in (source, target)
+    providers = ["mymemory", "llm"] if (indic_pair or TRANSLATE_PROVIDER == "mymemory") else ["llm", "mymemory"]
+
+    for provider in providers:
+        result = _mymemory(text, source, target) if provider == "mymemory" else _llm_translate(text, source, target)
         if result:
-            return {"translated_text": result, "engine": "mymemory", "confidence": 0.8}
-        # fallback to LLM
-        result = _llm_translate(text, source, target)
-        if result:
-            return {"translated_text": result, "engine": "llm", "confidence": 0.75}
-    else:
-        result = _llm_translate(text, source, target)
-        if result:
-            return {"translated_text": result, "engine": "llm", "confidence": 0.75}
-        result = _mymemory(text, source, target)
-        if result:
-            return {"translated_text": result, "engine": "mymemory", "confidence": 0.8}
+            conf = 0.8 if provider == "mymemory" else 0.75
+            return {"translated_text": result, "engine": provider, "confidence": conf}
 
     raise RuntimeError("All translation providers failed")

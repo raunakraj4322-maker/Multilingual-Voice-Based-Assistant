@@ -80,7 +80,7 @@ def get_weather(location: str | None = None, lat: float | None = None, lon: floa
 
 def describe_weather(weather: dict, lang: str = "en") -> str:
     """Turn structured weather into a natural sentence in `lang` via LLM."""
-    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "hinglish": "Hinglish"}
+    lang_names = {"en": "English", "hi": "Hindi", "ta": "Tamil", "te": "Telugu", "ur": "Urdu", "hinglish": "Hinglish"}
     try:
         out = llm.ask(
             f"In one or two short sentences, describe this weather in {lang_names.get(lang, 'English')}: "

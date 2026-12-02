@@ -13,12 +13,14 @@ SUPPORTED_LANGUAGES = {
     "hi": {"name": "Hindi", "speech": "hi-IN", "names": ["hindi", "हिन्दी", "हिंदी", "hi"]},
     "ta": {"name": "Tamil", "speech": "ta-IN", "names": ["tamil", "தமிழ்", "ta"]},
     "te": {"name": "Telugu", "speech": "te-IN", "names": ["telugu", "తెలుగు", "te"]},
+    "ur": {"name": "Urdu", "speech": "ur-PK", "names": ["urdu", "اردو", "ur"]},
 }
 
-# Free, no-key providers used by default. Any of these can be overridden with env vars.
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://text.pollinations.ai")
-LLM_MODEL = os.getenv("LLM_MODEL", "openai")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")  # optional, for OpenAI-compatible endpoints
+# LLM: defaults to local Ollama (free, unlimited). Override with any
+# OpenAI-compatible endpoint via env vars.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b-instruct")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")  # Ollama ignores the value
 TRANSLATE_PROVIDER = os.getenv("TRANSLATE_PROVIDER", "llm")  # llm | mymemory
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 ALLOWED_UPLOAD_EXT = {".pdf", ".txt"}

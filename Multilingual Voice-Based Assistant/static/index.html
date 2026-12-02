@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sharp — Multilingual Voice Assistant</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
+<link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <div>
+        <div class="brand-name">Sharp</div>
+        <div class="brand-sub">Voice Assistant</div>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Main navigation">
+      <button class="nav-btn active" data-view="assistant">
+        <span class="nav-icon" aria-hidden="true">&#9679;</span> Assistant
+      </button>
+      <button class="nav-btn" data-view="bridge">
+        <span class="nav-icon" aria-hidden="true">&#8646;</span> Bridge Mode
+      </button>
+      <button class="nav-btn" data-view="documents">
+        <span class="nav-icon" aria-hidden="true">&#128196;</span> Documents
+      </button>
+      <button class="nav-btn" data-view="learning">
+        <span class="nav-icon" aria-hidden="true">&#127891;</span> Language Learning
+      </button>
+      <button class="nav-btn" data-view="planner">
+        <span class="nav-icon" aria-hidden="true">&#128203;</span> Daily Planner
+      </button>
+      <button class="nav-btn" data-view="settings">
+        <span class="nav-icon" aria-hidden="true">&#9881;</span> Settings
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <div id="status-dot" class="status-dot" title="Service status"></div>
+      <span id="status-text">Checking…</span>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <!-- ============ ASSISTANT VIEW ============ -->
+    <section class="view active" id="view-assistant" aria-label="AI Assistant">
+      <header class="view-header">
+        <div>
+          <h1>Assistant</h1>
+          <p class="view-sub">Talk naturally — English, Hindi, Tamil, Telugu, Urdu &amp; Hinglish.</p>
+        </div>
+        <div class="header-controls">
+          <label class="sr-only" for="lang-select">Response language</label>
+          <select id="lang-select" class="select" aria-label="Preferred language">
+            <option value="auto">Auto-detect</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="ur">Urdu</option>
+            <option value="hinglish">Hinglish</option>
+          </select>
+          <button id="btn-clear-chat" class="btn btn-ghost" title="Clear conversation">Clear</button>
+        </div>
+      </header>
+
+      <!-- Avatar stage -->
+      <div class="avatar-stage" id="avatar-stage">
+        <div class="avatar-ring" id="avatar-ring">
+          <div class="avatar" id="avatar" role="img" aria-label="Assistant avatar"></div>
+        </div>
+        <div class="avatar-info">
+          <div class="avatar-name" id="avatar-name">Ava</div>
+          <div class="avatar-status" id="avatar-status">Idle — say “Sharp” or tap voice chat</div>
+        </div>
+        <div class="avatar-actions">
+          <button id="btn-voice-chat" class="btn btn-voice" aria-pressed="false" title="Toggle continuous voice chat">
+            <span class="vc-icon" aria-hidden="true">&#127908;</span> Voice Chat
+          </button>
+          <button id="btn-avatar-menu" class="btn btn-ghost" title="Change avatar">&#128100; Avatar</button>
+          <div class="avatar-picker hidden" id="avatar-picker" role="menu" aria-label="Choose avatar"></div>
+        </div>
+      </div>
+
+      <div class="chat-log" id="chat-log" role="log" aria-live="polite" aria-label="Conversation">
+        <div class="msg msg-assistant">
+          <div class="msg-bubble">
+            Hello! I'm Sharp. Tap <strong>Voice Chat</strong> for a hands-free conversation —
+            just say <strong>“Sharp”</strong> and talk. You can also type below or use the mic.
+          </div>
+        </div>
+      </div>
+
+      <div class="voice-strip hidden" id="voice-strip" aria-live="polite">
+        <span class="vs-label">Listening</span>
+        <span class="vs-text" id="voice-strip-text"></span>
+      </div>
+
+      <div class="composer">
+        <button id="btn-mic" class="mic-btn" aria-label="Start voice input" title="Voice input">
+          <span class="mic-icon" aria-hidden="true">&#127908;</span>
+        </button>
+        <input id="chat-input" type="text" placeholder="Type a message or tap the mic… say “Sharp” in voice chat"
+               autocomplete="off" aria-label="Message input" />
+        <button id="btn-send" class="btn btn-primary" aria-label="Send message">Send</button>
+      </div>
+      <div id="rec-status" class="rec-status" role="status" aria-live="polite"></div>
+      <div id="pending-badge" class="pending-badge hidden" role="status"></div>
+    </section>
+
+    <!-- ============ BRIDGE VIEW ============ -->
+    <section class="view" id="view-bridge" aria-label="Bridge Mode">
+      <header class="view-header">
+        <h1>Bridge Mode</h1>
+        <p class="view-sub">Real-time two-way interpretation between two speakers.</p>
+      </header>
+
+      <div class="bridge-setup">
+        <div class="speaker-card" id="speaker-a-card">
+          <label for="bridge-lang-a">Speaker A language</label>
+          <select id="bridge-lang-a" class="select">
+            <option value="hi">Hindi</option>
+            <option value="en">English</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="ur">Urdu</option>
+            <option value="hinglish">Hinglish</option>
+          </select>
+        </div>
+        <div class="bridge-vs" aria-hidden="true">&#8646;</div>
+        <div class="speaker-card" id="speaker-b-card">
+          <label for="bridge-lang-b">Speaker B language</label>
+          <select id="bridge-lang-b" class="select">
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="ur">Urdu</option>
+            <option value="hinglish">Hinglish</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bridge-status" id="bridge-status" role="status" aria-live="polite">
+        <span class="pulse-dot" id="bridge-pulse"></span>
+        <span id="bridge-status-text">Ready — Speaker A, tap the mic to begin</span>
+      </div>
+
+      <div class="bridge-turn" id="bridge-turn">
+        <button class="turn-btn active" id="turn-a" data-speaker="a">Speaker A</button>
+        <button class="turn-btn" id="turn-b" data-speaker="b">Speaker B</button>
+      </div>
+
+      <div class="bridge-log" id="bridge-log" role="log" aria-label="Bridge conversation"></div>
+
+      <div class="bridge-composer">
+        <button id="bridge-mic" class="mic-btn large" aria-label="Bridge voice input">
+          <span class="mic-icon" aria-hidden="true">&#127908;</span>
+        </button>
+        <input id="bridge-input" type="text" placeholder="…or type what the active speaker said"
+               aria-label="Bridge text input" />
+        <button id="bridge-send" class="btn btn-primary">Translate</button>
+        <button id="bridge-pause" class="btn btn-ghost" title="Pause/resume">Pause</button>
+        <button id="bridge-clear" class="btn btn-ghost" title="Clear conversation">Clear</button>
+      </div>
+      <div id="bridge-rec-status" class="rec-status" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- ============ DOCUMENTS VIEW ============ -->
+    <section class="view" id="view-documents" aria-label="Document Assistant">
+      <header class="view-header"><h1>Document Assistant</h1></header>
+      <div class="doc-layout">
+        <div class="doc-side">
+          <div class="card">
+            <h2>Upload</h2>
+            <p class="muted">PDF or TXT, max 10 MB.</p>
+            <input type="file" id="doc-file" accept=".pdf,.txt" aria-label="Choose document" />
+            <button id="doc-upload" class="btn btn-primary">Upload</button>
+            <div id="doc-upload-status" class="rec-status"></div>
+          </div>
+          <div class="card">
+            <h2>Documents</h2>
+            <ul id="doc-list" class="doc-list"></ul>
+          </div>
+        </div>
+        <div class="doc-main">
+          <div id="doc-empty" class="empty-state">Upload a document, then ask questions about it.</div>
+          <div id="doc-chat" class="hidden">
+            <div class="doc-title" id="doc-title"></div>
+            <div class="chat-log small" id="doc-log" role="log" aria-live="polite"></div>
+            <div class="composer">
+              <input id="doc-input" type="text" placeholder="Ask about this document…" aria-label="Document question" />
+              <button id="doc-ask" class="btn btn-primary">Ask</button>
+              <button id="doc-mic" class="btn btn-ghost" title="Voice question" aria-label="Voice question">&#127908;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ LEARNING VIEW ============ -->
+    <section class="view" id="view-learning" aria-label="Language Learning">
+      <header class="view-header">
+        <h1>Language Learning</h1>
+        <p class="view-sub">Practice English conversation and get grammar feedback.</p>
+      </header>
+      <div class="learn-layout">
+        <div class="card">
+          <h2>Grammar Check</h2>
+          <p class="muted">Type or speak an English sentence to get a correction.</p>
+          <div class="composer">
+            <input id="learn-input" type="text" placeholder="e.g. I am go to college yesterday" aria-label="Sentence to check" />
+            <button id="learn-check" class="btn btn-primary">Check</button>
+            <button id="learn-mic" class="btn btn-ghost" title="Speak sentence" aria-label="Speak sentence">&#127908;</button>
+          </div>
+          <div id="learn-feedback" class="learn-feedback" aria-live="polite"></div>
+        </div>
+        <div class="card grow">
+          <h2>Practice Conversation</h2>
+          <p class="muted">Chat in English (or Hinglish) — the assistant replies and can correct you.</p>
+          <div class="chat-log small" id="learn-log" role="log" aria-live="polite"></div>
+          <div class="composer">
+            <input id="learn-chat-input" type="text" placeholder="Type or use the assistant mic…" aria-label="Practice message" />
+            <button id="learn-send" class="btn btn-primary">Send</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PLANNER VIEW ============ -->
+    <section class="view" id="view-planner" aria-label="Daily Planner">
+      <header class="view-header"><h1>Daily Planner</h1></header>
+      <div class="planner-grid">
+        <div class="card">
+          <h2>Tasks</h2>
+          <form id="task-form" class="inline-form">
+            <input id="task-title" type="text" placeholder="New task…" required aria-label="Task title" />
+            <select id="task-priority" class="select" aria-label="Priority">
+              <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option>
+            </select>
+            <input id="task-due" type="date" aria-label="Due date" />
+            <button class="btn btn-primary" type="submit">Add</button>
+          </form>
+          <ul id="task-list" class="item-list"></ul>
+        </div>
+        <div class="card">
+          <h2>Reminders</h2>
+          <form id="rem-form" class="inline-form">
+            <input id="rem-title" type="text" placeholder="Reminder…" required aria-label="Reminder title" />
+            <input id="rem-due" type="datetime-local" required aria-label="Reminder date and time" />
+            <button class="btn btn-primary" type="submit">Add</button>
+          </form>
+          <ul id="rem-list" class="item-list"></ul>
+        </div>
+      </div>
+      <p class="muted center">Tip: in the Assistant you can say “remind me tomorrow at 8 AM to call mom” or “add X to my tasks”.</p>
+    </section>
+
+    <!-- ============ SETTINGS VIEW ============ -->
+    <section class="view" id="view-settings" aria-label="Settings">
+      <header class="view-header"><h1>Settings</h1></header>
+      <div class="settings-grid">
+        <div class="card">
+          <h2>Appearance</h2>
+          <label class="setting-row"><span>Theme</span>
+            <select id="set-theme" class="select"><option value="dark">Dark</option><option value="light">Light</option></select>
+          </label>
+          <label class="setting-row"><span>Text size</span>
+            <select id="set-textsize" class="select"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select>
+          </label>
+          <label class="setting-row"><span>High contrast</span>
+            <input type="checkbox" id="set-contrast" />
+          </label>
+        </div>
+        <div class="card">
+          <h2>Voice</h2>
+          <label class="setting-row"><span>Voice replies</span>
+            <input type="checkbox" id="set-voice" checked />
+          </label>
+          <label class="setting-row"><span>Speech rate</span>
+            <input type="range" id="set-rate" min="0.5" max="1.5" step="0.1" value="1" />
+            <span id="set-rate-val">1.0</span>
+          </label>
+          <p class="muted">Voice output uses your device’s speech engine. Available voices depend on the browser/OS.</p>
+        </div>
+        <div class="card danger">
+          <h2>Data</h2>
+          <p class="muted">Reminders, tasks, documents and settings are stored locally in this app’s database.</p>
+          <button id="btn-delete-data" class="btn btn-danger">Delete all my data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden" role="alert"></div>
+<script src="/static/js/api.js"></script>
+<script src="/static/js/speech.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

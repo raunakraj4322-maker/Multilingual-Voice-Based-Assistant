@@ -86,7 +86,7 @@ def ingest_upload(filename: str, data: bytes) -> dict:
     return {**doc, "char_count": len(text)}
 
 
-def get_context(document_id: int, question: str, max_chars: int = 12000) -> tuple[str, list[dict]]:
+def get_context(document_id: int, question: str, max_chars: int = 7000) -> tuple[str, list[dict]]:
     """Retrieve relevant chunks (simple keyword scoring) + all chunks metadata."""
     chunks = db.search_chunks(document_id)
     if not chunks:
@@ -99,12 +99,12 @@ def get_context(document_id: int, question: str, max_chars: int = 12000) -> tupl
         scored.append((score, ch))
     scored.sort(key=lambda x: -x[0])
     out, total = [], 0
-    for score, ch in scored[:8]:
+    for score, ch in scored[:6]:
         if total + len(ch["text"]) > max_chars and out:
             break
         out.append(ch)
         total += len(ch["text"])
     context = "\n\n".join(
-        f"[Page {ch['page'] if ch['page'] is not None else '?'}]\n{ch['text']}" for ch in out
+        (f"[Page {ch['page']}]\n" if ch["page"] is not None else "") + ch["text"] for ch in out
     )
     return context, chunks
