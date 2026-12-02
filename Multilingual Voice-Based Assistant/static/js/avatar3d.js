@@ -31,87 +31,111 @@
     const g = new THREE.Group();
     const parts = {};
 
-    // torso + hips (clothed)
+    // legs + shoes (full body, not a floating torso)
+    const pantsMat = mat(0x232a3d, 0.8);
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.3, 4, 12), pantsMat);
+      leg.position.set(s * 0.17, 0.32, 0);
+      g.add(leg);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.3), mat(0x14161f, 0.6));
+      shoe.position.set(s * 0.17, 0.05, 0.04);
+      g.add(shoe);
+    }
+
+    // torso — slimmer, shirt-like, ends at hips
     const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.42 * p.bulk, 0.55, 6, 16), mat(p.cloth, 0.55));
-    torso.position.y = 0.95;
+      new THREE.CapsuleGeometry(0.36 * p.bulk, 0.4, 6, 18), mat(p.cloth, 0.55));
+    torso.position.y = 0.82;
     g.add(torso);
     parts.torso = torso;
 
-    // accent collar / shoulders
+    // shoulders — gives the torso a human silhouette
+    for (const s of [-1, 1]) {
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 14), mat(p.cloth, 0.55));
+      sh.scale.set(1.15, 0.75, 0.95);
+      sh.position.set(s * 0.33 * p.bulk, 1.22, 0);
+      g.add(sh);
+    }
+
+    // accent collar
     const collar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.2, 0.05, 10, 24), mat(p.accent, 0.4));
+      new THREE.TorusGeometry(0.17, 0.045, 10, 24), mat(p.accent, 0.4));
     collar.rotation.x = Math.PI / 2;
-    collar.position.y = 1.42;
+    collar.position.y = 1.36;
     g.add(collar);
 
     // neck
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.18, 12), mat(p.skin));
-    neck.position.y = 1.52;
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 0.22, 12), mat(p.skin));
+    neck.position.y = 1.5;
     g.add(neck);
 
     // head group (for nod/tilt gestures)
     const head = new THREE.Group();
-    head.position.y = 1.78;
+    head.position.y = 1.72;
     g.add(head);
     parts.head = head;
 
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 24), mat(p.skin, 0.6));
-    skull.scale.set(0.92, 1.05, 0.98);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.44, 32, 24), mat(p.skin, 0.6));
+    skull.scale.set(0.94, 1.06, 0.98);
     head.add(skull);
     parts.skull = skull;
 
+    // nose
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), mat(p.skin, 0.6));
+    nose.position.set(0, -0.03, 0.42);
+    head.add(nose);
+
     // hair variants
     if (p.style === "short") {
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(p.hair, 0.8));
-      hair.position.y = 0.03; hair.scale.set(0.95, 1.0, 0.98);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.455, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(p.hair, 0.8));
+      hair.position.y = 0.04; hair.scale.set(0.96, 1.0, 0.98);
       head.add(hair);
     } else if (p.style === "bob") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), mat(p.hair, 0.8));
-      cap.position.y = 0.02; head.add(cap);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.465, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), mat(p.hair, 0.8));
+      cap.position.y = 0.03; head.add(cap);
       for (const s of [-1, 1]) {
-        const side = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), mat(p.hair, 0.8));
-        side.scale.set(0.7, 1.6, 0.8);
-        side.position.set(s * 0.34, -0.02, 0.05);
+        const side = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat(p.hair, 0.8));
+        side.scale.set(0.65, 1.5, 0.75);
+        side.position.set(s * 0.35, -0.03, 0.02);
         head.add(side);
       }
     } else { // long
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.45, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(p.hair, 0.8));
-      cap.position.y = 0.03; head.add(cap);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.22), mat(p.hair, 0.85));
-      back.position.set(0, -0.35, -0.28);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.465, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(p.hair, 0.8));
+      cap.position.y = 0.04; head.add(cap);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.95, 0.2), mat(p.hair, 0.85));
+      back.position.set(0, -0.38, -0.3);
       head.add(back);
     }
 
-    // eyes
+    // eyes — bigger, more forward-facing
     parts.eyes = [];
     for (const s of [-1, 1]) {
-      const white = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), mat(0xffffff, 0.3));
-      white.position.set(s * 0.16, 0.05, 0.36);
+      const white = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), mat(0xffffff, 0.3));
+      white.position.set(s * 0.165, 0.06, 0.37);
       head.add(white);
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), mat(0x1a1a2e, 0.3));
-      pupil.position.set(s * 0.16, 0.05, 0.425);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), mat(0x1a1a2e, 0.3));
+      pupil.position.set(s * 0.165, 0.06, 0.445);
       head.add(pupil);
       parts.eyes.push(white);
     }
 
     // brows
     for (const s of [-1, 1]) {
-      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.02), mat(p.hair, 0.9));
-      brow.position.set(s * 0.16, 0.16, 0.4);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, 0.02), mat(p.hair, 0.9));
+      brow.position.set(s * 0.165, 0.175, 0.415);
       brow.rotation.z = s * -0.15;
       head.add(brow);
     }
 
     // mouth — jaw that opens for lip-sync
-    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), mat(0x8e2f3c, 0.5));
-    mouth.scale.set(1.4, 0.25, 0.5);
-    mouth.position.set(0, -0.14, 0.38);
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), mat(0x8e2f3c, 0.5));
+    mouth.scale.set(1.45, 0.22, 0.5);
+    mouth.position.set(0, -0.16, 0.415);
     head.add(mouth);
     parts.mouth = mouth;
-    const mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), mat(0x5e1f2a, 0.6));
+    const mouthInner = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 10), mat(0x5e1f2a, 0.6));
     mouthInner.scale.set(1.3, 0.2, 0.4);
-    mouthInner.position.set(0, -0.16, 0.39);
+    mouthInner.position.set(0, -0.185, 0.425);
     head.add(mouthInner);
     parts.mouthInner = mouthInner;
 
@@ -119,37 +143,37 @@
     if (p.glasses) {
       const gm = mat(0x222222, 0.4);
       for (const s of [-1, 1]) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 8, 24), gm);
-        ring.position.set(s * 0.16, 0.05, 0.4);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 24), gm);
+        ring.position.set(s * 0.165, 0.06, 0.425);
         head.add(ring);
       }
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.015, 0.015), gm);
-      bridge.position.set(0, 0.05, 0.41);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 0.015), gm);
+      bridge.position.set(0, 0.06, 0.435);
       head.add(bridge);
     }
 
-    // arms — pivot groups at shoulders for gestures
+    // arms — pivot groups at shoulders for gestures, relaxed at sides
     parts.arms = [];
     for (const s of [-1, 1]) {
       const shoulder = new THREE.Group();
-      shoulder.position.set(s * (0.46 * p.bulk), 1.32, 0);
+      shoulder.position.set(s * (0.42 * p.bulk), 1.2, 0);
       g.add(shoulder);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.5, 4, 12), mat(p.cloth, 0.6));
-      arm.position.y = -0.32;
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 4, 12), mat(p.cloth, 0.6));
+      arm.position.y = -0.3;
       shoulder.add(arm);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), mat(p.skin, 0.6));
-      hand.position.y = -0.62;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 10), mat(p.skin, 0.6));
+      hand.position.y = -0.56;
       shoulder.add(hand);
-      shoulder.rotation.z = s * 0.18; // relaxed A-pose
+      shoulder.rotation.z = s * 0.32; // relaxed, slightly away from body
       parts.arms.push(shoulder);
     }
 
     // soft ground shadow disc
     const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.75, 32),
+      new THREE.CircleGeometry(0.7, 32),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.01;
+    shadow.position.y = 0.005;
     g.add(shadow);
 
     parts.group = g;
@@ -250,8 +274,8 @@
       const w = container.clientWidth || 160, h = container.clientHeight || 160;
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 20);
-      camera.position.set(0, 1.35, 3.1);
-      camera.lookAt(0, 1.25, 0);
+      camera.position.set(0, 1.5, 3.4);
+      camera.lookAt(0, 1.35, 0);
 
       scene.add(new THREE.HemisphereLight(0xffffff, 0x334466, 1.0));
       const key = new THREE.DirectionalLight(0xffffff, 1.4);

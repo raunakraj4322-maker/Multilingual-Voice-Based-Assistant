@@ -55,7 +55,8 @@
     view: "assistant",
     listening: false,
     recController: null,
-    voiceChat: { active: false, rec: null, processing: false, heard: "", pending: null },
+    voiceChat: { active: false, rec: null, processing: false, heard: "", pending: null,
+                 collecting: false, pendingText: "", stopTimer: null },
     bridge: { active: "a", paused: false, recController: null, listening: false, entries: [] },
     currentDoc: null,
   };
@@ -139,8 +140,8 @@
   Speech.onSpeakEnd = () => {
     // Short echo guard so the tail of TTS audio isn't re-transcribed as a command.
     if (state.voiceChat.active) state.voiceChat.echoGuardUntil = Date.now() + 1400;
-    if (state.view === "assistant" && !state.voiceChat.active) avatarSetStatus("idle", "Idle — say “Sharp” or tap voice chat");
-    if (state.view === "assistant" && state.voiceChat.active && !state.voiceChat.processing) avatarSetStatus("listening", "Listening… say “Sharp” then speak");
+    if (state.view === "assistant" && !state.voiceChat.active) avatarSetStatus("idle", "Idle — say “Sharp”, “hello bro” or tap voice chat");
+    if (state.view === "assistant" && state.voiceChat.active && !state.voiceChat.processing) avatarSetStatus("listening", "Listening… say “Sharp” or “hello bro” then speak");
   };
 
   /* ================= settings ================= */
@@ -238,6 +239,12 @@
       await speakIfEnabled(r.reply, r.detected_language);
       const actions = el(`<div class="entry-actions"><button class="btn btn-ghost small">&#128266; Replay</button></div>`);
       actions.querySelector("button").onclick = () => speakIfEnabled(r.reply, r.detected_language);
+      if (r.data && r.data.open_url) {
+        const ob = el(`<button class="btn btn-primary small">Open ${escapeHtml(r.data.app || "link")} ↗</button>`);
+        ob.onclick = () => openExternal(r.data.open_url);
+        actions.appendChild(ob);
+        openExternal(r.data.open_url);   // auto-open via pre-opened tab when possible
+      }
       bubble.querySelector(".msg-bubble").after(actions);
     } catch (e) {
       thinking.querySelector(".msg-bubble").textContent =
@@ -247,7 +254,7 @@
   }
 
   /* ================= VOICE CHAT (continuous + wake word + barge-in) ================= */
-  const WAKE_RE = /\b(?:hey|hi|ok|okay|yo)\s+sharp\b|\bsharp\b/i;
+  const WAKE_RE = /\b(?:hey|hi|hello|hii|ok|okay|yo)\s+(?:bro|sharp|yaar|there|boss)\b|\bsharp\b/i;
 
   function vcRecognitionLang() {
     const sel = $("lang-select").value;
@@ -262,11 +269,29 @@
     return { hadWake: true, rest };
   }
 
+  /* ---- open websites/apps: pre-opened blank tab opened during a user
+   * gesture (Voice Chat / send click) so later commands can navigate it
+   * without popup-blocker issues. Falls back to a clickable button. ---- */
+  function ensureHelperTab() {
+    try {
+      if (!state.helperTab || state.helperTab.closed) {
+        state.helperTab = window.open("about:blank", "_blank");
+      }
+      return state.helperTab;
+    } catch { return null; }
+  }
+  function openExternal(url) {
+    const t = ensureHelperTab();
+    if (t) { try { t.location.href = url; return true; } catch {} }
+    try { return !!window.open(url, "_blank"); } catch { return false; }
+  }
+
   function startVoiceChat() {
     if (!Speech.sttSupported()) {
       toast("Speech recognition isn't supported in this browser. Try Chrome or Edge.");
       return;
     }
+    ensureHelperTab();   // gesture context → blank tab reserved for app-open commands
     const vc = state.voiceChat;
     vc.active = true;
     vc.processing = false;
@@ -274,8 +299,8 @@
     $("btn-voice-chat").classList.add("on");
     $("btn-voice-chat").setAttribute("aria-pressed", "true");
     $("voice-strip").classList.remove("hidden");
-    $("voice-strip-text").textContent = "Say “Sharp” then speak…";
-    avatarSetStatus("listening", "Listening — say “Sharp”");
+    $("voice-strip-text").textContent = "Say “Sharp” or “hello bro”, then speak…";
+    avatarSetStatus("listening", "Listening — say “Sharp” or “hello bro”");
     startVoiceChat_rec();
   }
 
@@ -286,10 +311,42 @@
     } finally {
       vc.processing = false;
       if (vc.active) {
-        avatarSetStatus("listening", "Listening… say “Sharp”");
-        if (!vc.rec) setTimeout(() => { if (vc.active) startVoiceChat_rec(); }, 300);
+        avatarSetStatus("listening", "Listening… say “Sharp” or “hello bro”");
+        if (!vc.rec) setTimeout(() => { if (vc.active && !vc.rec) startVoiceChat_rec(); }, 300);
       }
     }
+  }
+
+  /* After the user stops speaking: wait 2s of silence, then turn the mic
+   * OFF until Sharp finishes thinking + replying, then turn it back on. */
+  function scheduleMicOff() {
+    const vc = state.voiceChat;
+    clearTimeout(vc.stopTimer);
+    vc.stopTimer = setTimeout(() => {
+      if (!vc.active || !vc.collecting) return;
+      vc.collecting = false;
+      const cmd = (vc.pendingText || "").trim();
+      vc.pendingText = "";
+      vc.processing = true;                       // mic stays off while thinking/speaking
+      if (vc.rec) { try { vc.rec.stop(); } catch {} }
+      if (cmd) {
+        avatarSetStatus("thinking", `${currentPersona().name} is thinking…`);
+        $("voice-strip-text").textContent = "";
+        handleVoiceTurn(cmd);
+      } else {
+        // bare wake word → greet
+        const greet = `Yes? I'm listening — ${currentPersona().name} here. What can I do for you?`;
+        addChatMsg("assistant", greet);
+        avatarSetStatus("speaking", `${currentPersona().name} is speaking…`);
+        Speech.speak(greet, "en", state.speechRate).finally(() => {
+          vc.processing = false;
+          if (vc.active) {
+            avatarSetStatus("listening", "Listening… say “Sharp” or “hello bro”");
+            setTimeout(() => { if (vc.active && !vc.rec) startVoiceChat_rec(); }, 300);
+          }
+        });
+      }
+    }, 2000);
   }
 
   function startVoiceChat_rec() {
@@ -300,6 +357,7 @@
       lang, continuous: true, interim: true,
       onResult: (text, isFinal, interim) => {
         $("voice-strip-text").textContent = text || "…";
+        const vc = state.voiceChat;
         // While Sharp is thinking or speaking, recognized audio is TTS echo —
         // never treat it as a new command (this caused an infinite loop).
         if (vc.processing || Speech.speaking) {
@@ -312,29 +370,29 @@
           return;
         }
         if (Date.now() < (vc.echoGuardUntil || 0)) return; // echo tail
+
+        // Mid-command: user is still speaking — keep collecting, reset timer.
+        if (vc.collecting) {
+          if (interim) { scheduleMicOff(); return; }
+          if (!isFinal || !text) return;
+          const { hadWake, rest } = stripWake(text);
+          const piece = hadWake ? rest : text;
+          if (piece) vc.pendingText = (vc.pendingText + " " + piece).trim();
+          scheduleMicOff();
+          return;
+        }
+
         if (!isFinal || !text) return;
         const { hadWake, rest } = stripWake(text);
         // Every command must start with the wake word — anything else is
         // background speech or delayed TTS echo and is never executed.
         if (!hadWake) {
-          $("voice-strip-text").textContent = `${text}  —  (say “Sharp” first)`;
+          $("voice-strip-text").textContent = `${text}  —  (say “Sharp” or “hello bro” first)`;
           return;
         }
-        if (rest) {
-          vc.processing = true;
-          avatarSetStatus("thinking", `${currentPersona().name} is thinking…`);
-          $("voice-strip-text").textContent = "";
-          handleVoiceTurn(rest);
-        } else {
-          vc.processing = true;
-          const greet = `Yes? I'm listening — ${currentPersona().name} here. What can I do for you?`;
-          addChatMsg("assistant", greet);
-          avatarSetStatus("speaking", `${currentPersona().name} is speaking…`);
-          Speech.speak(greet, "en", state.speechRate).then(() => {
-            vc.processing = false;
-            if (vc.active) avatarSetStatus("listening", "Listening… say “Sharp”");
-          });
-        }
+        vc.collecting = true;
+        vc.pendingText = rest || "";
+        scheduleMicOff();
       },
       onError: (msg) => {
         $("voice-strip-text").textContent = msg;
@@ -352,11 +410,14 @@
     vc.active = false;
     vc.processing = false;
     vc.pending = null;
+    vc.collecting = false;
+    vc.pendingText = "";
+    clearTimeout(vc.stopTimer);
     if (vc.rec) { try { vc.rec.stop(); } catch {} vc.rec = null; }
     $("btn-voice-chat").classList.remove("on");
     $("btn-voice-chat").setAttribute("aria-pressed", "false");
     $("voice-strip").classList.add("hidden");
-    avatarSetStatus("idle", "Idle — say “Sharp” or tap voice chat");
+    avatarSetStatus("idle", "Idle — say “Sharp”, “hello bro” or tap voice chat");
   }
 
   /* push-to-talk mic (manual) */
@@ -782,9 +843,9 @@
 
     document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchView(b.dataset.view));
 
-    $("btn-send").onclick = () => { sendChat($("chat-input").value); $("chat-input").value = ""; };
+    $("btn-send").onclick = () => { ensureHelperTab(); sendChat($("chat-input").value); $("chat-input").value = ""; };
     $("chat-input").addEventListener("keydown", e => { if (e.key === "Enter") $("btn-send").click(); });
-    $("btn-mic").onclick = assistantMic;
+    $("btn-mic").onclick = () => { ensureHelperTab(); assistantMic(); };
     $("btn-voice-chat").onclick = () => { state.voiceChat.active ? stopVoiceChat() : startVoiceChat(); };
     $("btn-clear-chat").onclick = async () => {
       $("chat-log").innerHTML = '<div class="msg msg-assistant"><div class="msg-bubble">Conversation cleared. How can I help?</div></div>';

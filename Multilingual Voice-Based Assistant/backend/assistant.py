@@ -207,6 +207,37 @@ _TASK_RE = re.compile(r"\b(tasks?|to-?dos?|काम|పని|பணி|assigne
 _TRANSLATE_REQ_RE = re.compile(r"\b(translate|translation|meaning in|का matlab|అర్థం|அர்த்தம்)\b", re.I)
 _GREETING_RE = re.compile(r"^\s*(hi|hello|hey|namaste|namaskar|hola|வணக்கம்|నమస్కారం|नमस्ते|हैलो)\b[!. ]*$", re.I)
 
+# ---- open-app / open-website commands ----
+_APPS = {
+    "google maps": "https://maps.google.com", "maps": "https://maps.google.com",
+    "youtube": "https://www.youtube.com", "google": "https://www.google.com",
+    "gmail": "https://mail.google.com", "google mail": "https://mail.google.com",
+    "spotify": "https://open.spotify.com", "whatsapp": "https://web.whatsapp.com",
+    "instagram": "https://www.instagram.com", "facebook": "https://www.facebook.com",
+    "messenger": "https://www.messenger.com", "twitter": "https://x.com",
+    "linkedin": "https://www.linkedin.com", "netflix": "https://www.netflix.com",
+    "chatgpt": "https://chatgpt.com", "github": "https://github.com",
+    "wikipedia": "https://www.wikipedia.org", "amazon": "https://www.amazon.in",
+    "flipkart": "https://www.flipkart.com", "notion": "https://www.notion.so",
+    "calendar": "https://calendar.google.com", "drive": "https://drive.google.com",
+    "photos": "https://photos.google.com", "hotstar": "https://www.hotstar.com",
+    "paytm": "https://paytm.com", "phonepe": "https://www.phonepe.com",
+    "zoom": "https://zoom.us", "meet": "https://meet.google.com",
+    "docs": "https://docs.google.com", "sheets": "https://sheets.google.com",
+}
+_APP_OPEN_RE = re.compile(
+    r"(?i)\b(open|launch|start|khol|kholo|kholna|chalu|chalao|chala|go to|goto|visit|show me|dikha|dikhao|bulao)\b")
+
+
+def _handle_app_open(message: str, lang: str) -> dict | None:
+    low = message.lower()
+    for name in sorted(_APPS, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", low):
+            return _reply(f"Opening {name} for you.", intent="app_open", lang=lang,
+                          confidence=0.95,
+                          data={"open_url": _APPS[name], "app": name})
+    return None
+
 
 def _ask_llm(message: str, lang: str, history: list[dict]) -> str:
     msgs = [{"role": h["role"], "content": h["content"]} for h in history[-10:]]
@@ -573,6 +604,9 @@ def process_message(session_id: str, message: str, preferred_lang: str | None = 
 
     if _GREETING_RE.match(message.strip()) and len(message.split()) <= 4:
         result = _reply(f"Hello! How can I help you today?", intent="greeting", lang=lang)
+
+    elif _APP_OPEN_RE.search(message) and _handle_app_open(message, lang):
+        result = _handle_app_open(message, lang)
 
     elif _TRANSLATE_REQ_RE.search(message):
         result = _handle_translate(session, message, lang)
