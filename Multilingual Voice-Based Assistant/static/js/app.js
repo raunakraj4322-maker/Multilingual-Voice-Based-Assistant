@@ -243,7 +243,6 @@
         const ob = el(`<button class="btn btn-primary small">Open ${escapeHtml(r.data.app || "link")} ↗</button>`);
         ob.onclick = () => openExternal(r.data.open_url);
         actions.appendChild(ob);
-        openExternal(r.data.open_url);   // auto-open via pre-opened tab when possible
       }
       bubble.querySelector(".msg-bubble").after(actions);
     } catch (e) {
@@ -269,20 +268,8 @@
     return { hadWake: true, rest };
   }
 
-  /* ---- open websites/apps: pre-opened blank tab opened during a user
-   * gesture (Voice Chat / send click) so later commands can navigate it
-   * without popup-blocker issues. Falls back to a clickable button. ---- */
-  function ensureHelperTab() {
-    try {
-      if (!state.helperTab || state.helperTab.closed) {
-        state.helperTab = window.open("about:blank", "_blank");
-      }
-      return state.helperTab;
-    } catch { return null; }
-  }
+  /* ---- open websites/apps via the Open button (user click = no popup block) ---- */
   function openExternal(url) {
-    const t = ensureHelperTab();
-    if (t) { try { t.location.href = url; return true; } catch {} }
     try { return !!window.open(url, "_blank"); } catch { return false; }
   }
 
@@ -291,7 +278,6 @@
       toast("Speech recognition isn't supported in this browser. Try Chrome or Edge.");
       return;
     }
-    ensureHelperTab();   // gesture context → blank tab reserved for app-open commands
     const vc = state.voiceChat;
     vc.active = true;
     vc.processing = false;
@@ -405,7 +391,7 @@
           toast("Speech recognition keeps failing — try the mic button or typing.");
           return;
         }
-        if (msg.includes("permission") || msg.includes("not supported") || msg.includes("Microphone not available")) stopVoiceChat();
+        if (msg.includes("permission") || msg.includes("not supported")) stopVoiceChat();
       },
       onEnd: () => {
         vc.rec = null;
@@ -852,9 +838,9 @@
 
     document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchView(b.dataset.view));
 
-    $("btn-send").onclick = () => { ensureHelperTab(); sendChat($("chat-input").value); $("chat-input").value = ""; };
+    $("btn-send").onclick = () => { sendChat($("chat-input").value); $("chat-input").value = ""; };
     $("chat-input").addEventListener("keydown", e => { if (e.key === "Enter") $("btn-send").click(); });
-    $("btn-mic").onclick = () => { ensureHelperTab(); assistantMic(); };
+    $("btn-mic").onclick = assistantMic;
     $("btn-voice-chat").onclick = () => { state.voiceChat.active ? stopVoiceChat() : startVoiceChat(); };
     $("btn-clear-chat").onclick = async () => {
       $("chat-log").innerHTML = '<div class="msg msg-assistant"><div class="msg-bubble">Conversation cleared. How can I help?</div></div>';
