@@ -375,6 +375,7 @@
         if (vc.collecting) {
           if (interim) { scheduleMicOff(); return; }
           if (!isFinal || !text) return;
+          vc.errCount = 0;
           const { hadWake, rest } = stripWake(text);
           const piece = hadWake ? rest : text;
           if (piece) vc.pendingText = (vc.pendingText + " " + piece).trim();
@@ -383,6 +384,7 @@
         }
 
         if (!isFinal || !text) return;
+        vc.errCount = 0;
         const { hadWake, rest } = stripWake(text);
         // Every command must start with the wake word — anything else is
         // background speech or delayed TTS echo and is never executed.
@@ -395,8 +397,15 @@
         scheduleMicOff();
       },
       onError: (msg) => {
+        if (/no speech/i.test(msg)) return;   // silence timeout — normal, keep listening
         $("voice-strip-text").textContent = msg;
-        if (msg.includes("permission") || msg.includes("not supported")) stopVoiceChat();
+        vc.errCount = (vc.errCount || 0) + 1;
+        if (vc.errCount > 5) {
+          stopVoiceChat();
+          toast("Speech recognition keeps failing — try the mic button or typing.");
+          return;
+        }
+        if (msg.includes("permission") || msg.includes("not supported") || msg.includes("Microphone not available")) stopVoiceChat();
       },
       onEnd: () => {
         vc.rec = null;

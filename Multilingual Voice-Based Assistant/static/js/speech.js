@@ -114,12 +114,14 @@ const Speech = {
       opts.onResult && opts.onResult((finalText + interim).trim(), !!finalText, interim);
     };
     rec.onerror = (e) => {
+      if (e.error === "aborted") return;   // intentional stop() — not an error
       let msg = "Speech recognition error";
       if (e.error === "not-allowed" || e.error === "service-not-allowed")
         msg = "Microphone permission denied. Please allow mic access or type instead.";
       else if (e.error === "no-speech") msg = "No speech detected. Try again.";
       else if (e.error === "network") msg = "Speech service network error. Check your connection.";
       else if (e.error === "language-not-supported") msg = "This language isn't supported for recognition here. Try typing.";
+      else if (e.error === "audio-capture") msg = "Microphone not available — close other apps using the mic and check Windows Settings → Privacy → Microphone (allow desktop apps).";
       opts.onError && opts.onError(msg);
     };
     rec.onend = () => opts.onEnd && opts.onEnd(finalText.trim());
