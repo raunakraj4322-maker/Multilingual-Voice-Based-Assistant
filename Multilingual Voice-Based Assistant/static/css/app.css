@@ -410,3 +410,18 @@ html[data-theme="light"] .bg-fx i { opacity:.35; }
 .avatar.has-3d { overflow:hidden; border-radius:50%; background: radial-gradient(circle at 50% 30%, hsla(var(--avatar-hue),80%,60%,.18), transparent 70%); }
 .avatar.has-3d canvas { border-radius:50%; }
 .avatar.has-3d .mouth, .avatar.has-3d .head { animation:none !important; }
+
+/* ---------- Extra responsive polish ---------- */
+@media (max-width: 640px) {
+  .avatar-stage { gap:.6rem; padding:.8rem; }
+  .avatar-ring { width:64px; height:64px; }
+  .avatar { width:56px; height:56px; }
+  .avatar-actions { width:100%; flex-wrap:wrap; }
+  .voice-strip { font-size:.8rem; }
+  .composer { flex-wrap:wrap; }
+  .composer input[type="text"] { flex:1 1 100%; order:-1; }
+  .msg-bubble { max-width:88%; }
+  .bridge-composer { flex-wrap:wrap; }
+  .bridge-composer input { flex:1 1 100%; order:-1; }
+  .view-header h1 { font-size:1.3rem; }
+}

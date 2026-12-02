@@ -138,7 +138,7 @@
   };
   Speech.onSpeakEnd = () => {
     // Short echo guard so the tail of TTS audio isn't re-transcribed as a command.
-    if (state.voiceChat.active) state.voiceChat.echoGuardUntil = Date.now() + 600;
+    if (state.voiceChat.active) state.voiceChat.echoGuardUntil = Date.now() + 1400;
     if (state.view === "assistant" && !state.voiceChat.active) avatarSetStatus("idle", "Idle — say “Sharp” or tap voice chat");
     if (state.view === "assistant" && state.voiceChat.active && !state.voiceChat.processing) avatarSetStatus("listening", "Listening… say “Sharp” then speak");
   };
@@ -235,7 +235,7 @@
       } else {
         pending.classList.add("hidden");
       }
-      speakIfEnabled(r.reply, r.detected_language);
+      await speakIfEnabled(r.reply, r.detected_language);
       const actions = el(`<div class="entry-actions"><button class="btn btn-ghost small">&#128266; Replay</button></div>`);
       actions.querySelector("button").onclick = () => speakIfEnabled(r.reply, r.detected_language);
       bubble.querySelector(".msg-bubble").after(actions);
@@ -306,7 +306,7 @@
           // Barge-in: speech during TTS playback cuts the reply short.
           if (Speech.speaking && (interim || text)) {
             Speech.stopSpeak();
-            vc.echoGuardUntil = Date.now() + 900;
+            vc.echoGuardUntil = Date.now() + 1500;
             avatarSetStatus("listening", "Listening… (interrupted)");
           }
           return;
@@ -314,12 +314,18 @@
         if (Date.now() < (vc.echoGuardUntil || 0)) return; // echo tail
         if (!isFinal || !text) return;
         const { hadWake, rest } = stripWake(text);
+        // Every command must start with the wake word — anything else is
+        // background speech or delayed TTS echo and is never executed.
+        if (!hadWake) {
+          $("voice-strip-text").textContent = `${text}  —  (say “Sharp” first)`;
+          return;
+        }
         if (rest) {
           vc.processing = true;
           avatarSetStatus("thinking", `${currentPersona().name} is thinking…`);
           $("voice-strip-text").textContent = "";
           handleVoiceTurn(rest);
-        } else if (hadWake) {
+        } else {
           vc.processing = true;
           const greet = `Yes? I'm listening — ${currentPersona().name} here. What can I do for you?`;
           addChatMsg("assistant", greet);
