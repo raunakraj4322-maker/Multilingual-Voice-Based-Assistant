@@ -904,8 +904,26 @@
   }
 
   /* ================= boot ================= */
+  function fitViewport() {
+    // Track the *visible* viewport so mobile browser chrome and the on-screen
+    // keyboard resize the app instead of covering the composer.
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    document.documentElement.style.setProperty("--app-h", h + "px");
+    if (window.visualViewport && window.visualViewport.offsetTop > 0)
+      window.scrollTo(0, 0);
+  }
+
   function init() {
     Speech.init();
+    fitViewport();
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", fitViewport);
+    window.addEventListener("resize", fitViewport);
+    window.addEventListener("orientationchange", () => setTimeout(fitViewport, 120));
+    // iOS: keep the focused input above the keyboard
+    document.addEventListener("focusin", e => {
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
+        setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+    });
     renderAvatar();
     initAvatarPicker();
     applySettingsToUI();

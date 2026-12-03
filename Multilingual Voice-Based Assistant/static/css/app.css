@@ -50,13 +50,14 @@ body {
     radial-gradient(1200px 600px at 85% -10%, rgba(124,108,255,.14), transparent 60%),
     radial-gradient(900px 500px at -10% 110%, rgba(77,216,255,.10), transparent 55%),
     var(--bg);
-  color: var(--text); height: 100vh; overflow: hidden;
+  color: var(--text); height: 100vh; height: var(--app-h, 100vh); overflow: hidden;
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
 }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 .skip-link { position:absolute; left:-999px; top:0; background:var(--primary-strong); color:#fff; padding:.5rem 1rem; z-index:99; }
 .skip-link:focus { left:0; }
 
-.app { display: flex; height: 100vh; }
+.app { display: flex; height: 100vh; height: var(--app-h, 100vh); }
 
 /* ---------- Sidebar ---------- */
 .sidebar {
@@ -417,13 +418,54 @@ html[data-theme="light"] .bg-fx i { opacity:.35; }
   .avatar-ring { width:64px; height:64px; }
   .avatar { width:56px; height:56px; }
   .avatar-actions { width:100%; flex-wrap:wrap; }
+  .avatar-actions .btn { flex:1; justify-content:center; min-height:44px; }
   .voice-strip { font-size:.8rem; }
   .composer { flex-wrap:wrap; }
-  .composer input[type="text"] { flex:1 1 100%; order:-1; }
+  .composer input[type="text"] { flex:1 1 100%; order:-1; font-size:16px; }
   .msg-bubble { max-width:88%; }
   .bridge-composer { flex-wrap:wrap; }
-  .bridge-composer input { flex:1 1 100%; order:-1; }
+  .bridge-composer input { flex:1 1 100%; order:-1; font-size:16px; }
   .view-header h1 { font-size:1.3rem; }
+  .view-header { flex-wrap:wrap; }
+  .header-controls { width:100%; }
+  .header-controls .select { flex:1; }
+  .main { padding:.8rem .7rem calc(.8rem + env(safe-area-inset-bottom)); }
+  .sidebar {
+    padding:.45rem .5rem calc(.45rem + env(safe-area-inset-bottom));
+    padding-left: max(.5rem, env(safe-area-inset-left));
+    padding-right: max(.5rem, env(safe-area-inset-right));
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-btn { min-height:44px; padding:.55rem .7rem; font-size:.85rem; }
+  .select, input[type="text"], input[type="date"], input[type="datetime-local"] { font-size:16px; }
+  .btn { min-height:44px; }
+  .mic-btn { width:50px; height:50px; }
+  .chat-log { min-height:140px; }
+  .chat-log.small { min-height:110px; max-height:46vh; }
+  .bridge-log { min-height:140px; }
+  .doc-layout, .learn-layout, .planner-grid { gap:.7rem; }
+  .settings-grid { grid-template-columns:1fr; }
+  .item-list li { flex-wrap:wrap; }
+  .toast { bottom: calc(1rem + env(safe-area-inset-bottom)); width: calc(100% - 2rem); text-align:center; }
+}
+/* very small phones — stack avatar stage vertically */
+@media (max-width: 420px) {
+  .avatar-stage { flex-direction:column; text-align:center; }
+  .avatar-info { width:100%; }
+  .avatar-name { font-size:1.05rem; }
+  .brand-name { font-size:1rem; }
+}
+/* landscape phones — reclaim vertical space */
+@media (max-height: 520px) and (orientation: landscape) {
+  .avatar-stage { padding:.4rem .8rem; margin-bottom:.5rem; }
+  .avatar-ring { width:56px; height:56px; }
+  .avatar { width:48px; height:48px; }
+  .chat-log { min-height:80px; }
+  .brand-sub, .avatar-info .avatar-status { display:none; }
+}
+/* iOS: prevent auto-zoom on input focus */
+@media (max-width: 640px) {
+  input, select, textarea { font-size:16px !important; }
 }
 
 /* ---------- Avatar state energy rings (ChatGPT/Gemini-style) ---------- */

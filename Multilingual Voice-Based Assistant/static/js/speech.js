@@ -93,7 +93,7 @@ const Speech = {
    */
   listen(opts = {}) {
     if (!this.supported()) {
-      opts.onError && opts.onError("Speech recognition is not supported in this browser. Try Chrome or Edge.");
+      opts.onError && opts.onError("Voice input isn't supported in this browser. Use Chrome (Android/desktop) or Edge — typing works everywhere.");
       return null;
     }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
