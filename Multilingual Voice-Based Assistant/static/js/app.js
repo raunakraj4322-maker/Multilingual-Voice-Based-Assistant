@@ -318,6 +318,7 @@
     $("btn-voice-chat").setAttribute("aria-pressed", "true");
     $("voice-strip").classList.remove("hidden");
     $("voice-strip-text").textContent = "Say “Sharp” or “hello bro”, then speak…";
+    document.body.classList.add("vc-live");
     avatarSetStatus("listening", "Listening — say “Sharp” or “hello bro”");
     startVoiceChat_rec();
   }
@@ -478,6 +479,7 @@
     $("btn-voice-chat").classList.remove("on");
     $("btn-voice-chat").setAttribute("aria-pressed", "false");
     $("voice-strip").classList.add("hidden");
+    document.body.classList.remove("vc-live");
     avatarSetStatus("idle", "Idle — say “Sharp”, “hello bro” or tap voice chat");
   }
 

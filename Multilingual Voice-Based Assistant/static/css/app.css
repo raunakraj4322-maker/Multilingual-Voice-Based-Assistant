@@ -468,6 +468,49 @@ html[data-theme="light"] .bg-fx i { opacity:.35; }
   input, select, textarea { font-size:16px !important; }
 }
 
+/* ---------- Voice-chat live mode: fullscreen centered avatar ---------- */
+body.vc-live #view-assistant .view-header,
+body.vc-live #view-assistant .chat-log,
+body.vc-live #view-assistant .composer,
+body.vc-live #view-assistant .rec-status,
+body.vc-live #view-assistant .pending-badge { display: none !important; }
+
+body.vc-live #view-assistant {
+  max-width: none; position: relative;
+}
+body.vc-live #avatar-stage {
+  flex: 1; min-height: 0;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 0; border: none; background: transparent; padding: 0;
+  backdrop-filter: none;
+}
+body.vc-live #avatar-stage::before {
+  background:
+    radial-gradient(60vmin 60vmin at 50% 42%, hsla(var(--avatar-hue), 90%, 60%, .22), transparent 65%),
+    radial-gradient(80vmin 50vmin at 50% 110%, hsla(var(--avatar-hue), 85%, 55%, .12), transparent 70%);
+}
+body.vc-live #avatar-ring {
+  width: min(56vmin, 460px); height: min(56vmin, 460px);
+  animation-duration: 6s;
+}
+body.vc-live #avatar { width: 100%; height: 100%; }
+body.vc-live #avatar-info { display: none; }
+body.vc-live #avatar-stage .avatar-actions {
+  position: absolute; bottom: 1.2rem; left: 50%; transform: translateX(-50%);
+  flex-direction: row; gap: .8rem;
+}
+body.vc-live #avatar-stage .avatar-actions .btn { min-height: 46px; padding: .7rem 1.3rem; font-size: .95rem; }
+body.vc-live #avatar-picker { top: auto; bottom: calc(100% + .5rem); }
+/* transcript strip becomes a centered subtitle pill */
+body.vc-live #voice-strip {
+  position: absolute; left: 50%; bottom: 6.2rem; transform: translateX(-50%);
+  max-width: min(90vw, 640px); z-index: 5;
+  background: rgba(10,14,26,.72); backdrop-filter: blur(10px);
+  border-radius: 999px; padding: .55rem 1.2rem;
+  box-shadow: 0 6px 30px rgba(0,0,0,.35);
+}
+body.vc-live .bg-fx i { opacity: .75; animation-duration: 18s; }
+
 /* ---------- Avatar state energy rings (ChatGPT/Gemini-style) ---------- */
 @keyframes hueCycle { to { filter: hue-rotate(360deg); } }
 @keyframes ringGlow {
